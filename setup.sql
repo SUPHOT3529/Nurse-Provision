@@ -1761,6 +1761,67 @@ do $x$ begin alter publication supabase_realtime add table public.user_sessions;
 do $x$ begin alter publication supabase_realtime add table public.day_request_log; exception when others then null; end $x$;
 
 
+-- ════════════════════════════════════════════════════════════════════
+-- เมนู KPI · ทะเบียนแผลกดทับ (Pressure Injury) + ประเมินบุคลากร — 1 แถว = การนอนรักษา 1 ครั้ง (AN)
+-- ใช้ทั้งส่วนที่ 1 (Hospital) และส่วนที่ 2 (NurseApp) · รันซ้ำได้ ไม่ลบข้อมูลเดิม
+-- สิทธิ์: สมาชิกในหน่วยงานเดียวกัน อ่าน/เพิ่ม/แก้ได้ · ลบได้เฉพาะ admin/head/deputy
+-- ════════════════════════════════════════════════════════════════════
+create table if not exists public.pi_records (
+  id uuid primary key default gen_random_uuid(),
+  org_owner_id text not null,
+  an text not null,
+  hn text,
+  pt_name text,
+  admit_date date not null,
+  bi smallint check (bi between 0 and 20),
+  braden smallint check (braden between 6 and 23),
+  old_src text not null default 'ไม่มี' check (old_src in ('ไม่มี','บ้าน','รพ.อื่น','หน่วยงานอื่นใน รพ.')),
+  old_stage text,
+  old_site text,
+  watched boolean,
+  prevent text check (prevent in ('ครบ','ไม่ครบ')),
+  new_status text not null default 'ติดตามอยู่' check (new_status in ('ติดตามอยู่','ไม่เกิด','เกิด')),
+  new_date date,
+  new_stage text,
+  new_site text,
+  discharge_date date,
+  nurse_id text,
+  note text,
+  created_by uuid default auth.uid(),
+  updated_by uuid,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists pi_records_org_admit on public.pi_records (org_owner_id, admit_date);
+create index if not exists pi_records_org_new on public.pi_records (org_owner_id, new_date);
+create index if not exists pi_records_org_dc on public.pi_records (org_owner_id, discharge_date);
+
+create or replace function public.pi_touch() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  new.updated_at := now(); new.updated_by := auth.uid();
+  if tg_op = 'UPDATE' then new.org_owner_id := old.org_owner_id; new.created_by := old.created_by; new.created_at := old.created_at; end if;
+  return new;
+end $$;
+drop trigger if exists pi_records_touch on public.pi_records;
+create trigger pi_records_touch before insert or update on public.pi_records for each row execute function public.pi_touch();
+
+alter table public.pi_records enable row level security;
+drop policy if exists pi_select on public.pi_records;
+create policy pi_select on public.pi_records for select to authenticated
+  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_records.org_owner_id));
+drop policy if exists pi_insert on public.pi_records;
+create policy pi_insert on public.pi_records for insert to authenticated
+  with check (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_records.org_owner_id));
+drop policy if exists pi_update on public.pi_records;
+create policy pi_update on public.pi_records for update to authenticated
+  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_records.org_owner_id))
+  with check (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_records.org_owner_id));
+drop policy if exists pi_delete on public.pi_records;
+create policy pi_delete on public.pi_records for delete to authenticated
+  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_records.org_owner_id and m.role in ('admin','head','deputy')));
+revoke all on public.pi_records from anon;
+grant select, insert, update, delete on public.pi_records to authenticated;
+
 -- ═══ ตั้งบัญชี admin ที่สร้างไว้แล้ว ให้เป็นแอดมินของหน่วยงาน ═══
 insert into public.app_users (id, org_owner_id, username, role, display_name, active)
 select u.id, u.id, 'admin', 'admin', 'ผู้ดูแลระบบ', true
