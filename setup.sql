@@ -1824,6 +1824,45 @@ grant select, insert, update, delete on public.pi_records to authenticated;
 do $x$ begin alter publication supabase_realtime add table public.pi_records; exception when others then null; end $x$;   -- .724: KPI ซิงค์สด
 alter table public.pi_records add column if not exists wound_eval text check (wound_eval in ('ดีขึ้น','คงที่','แย่ลง','หายแล้ว'));   -- .726: ผลการประเมินแผลล่าสุด
 alter table public.pi_records add column if not exists wound_eval_date date;   -- .726: วันที่ประเมินแผล
+-- .728: ประเมินผู้ป่วยรายวัน (วันละ 1 ครั้ง) + โรค/ภาวะที่ติดตาม
+alter table public.pi_records add column if not exists diseases jsonb not null default '[]'::jsonb;
+create table if not exists public.pi_daily (
+  id uuid primary key default gen_random_uuid(),
+  org_owner_id text not null,
+  record_id uuid not null references public.pi_records(id) on delete cascade,
+  d date not null,
+  at timestamptz not null default now(),
+  nurse_id text,
+  bi smallint check (bi between 0 and 20),
+  braden smallint check (braden between 6 and 23),
+  wound text,
+  stage text,
+  wound_eval text,
+  prevent text,
+  dz jsonb not null default '{}'::jsonb,
+  note text,
+  created_by uuid default auth.uid(),
+  updated_at timestamptz not null default now(),
+  unique (record_id, d)
+);
+create index if not exists pi_daily_org_d on public.pi_daily (org_owner_id, d);
+alter table public.pi_daily enable row level security;
+drop policy if exists pd_select on public.pi_daily;
+create policy pd_select on public.pi_daily for select to authenticated
+  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_daily.org_owner_id));
+drop policy if exists pd_insert on public.pi_daily;
+create policy pd_insert on public.pi_daily for insert to authenticated
+  with check (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_daily.org_owner_id));
+drop policy if exists pd_update on public.pi_daily;
+create policy pd_update on public.pi_daily for update to authenticated
+  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_daily.org_owner_id))
+  with check (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_daily.org_owner_id));
+drop policy if exists pd_delete on public.pi_daily;
+create policy pd_delete on public.pi_daily for delete to authenticated
+  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_daily.org_owner_id and m.role in ('admin','head','deputy')));
+revoke all on public.pi_daily from anon;
+grant select, insert, update, delete on public.pi_daily to authenticated;
+do $x$ begin alter publication supabase_realtime add table public.pi_daily; exception when others then null; end $x$;
 
 -- ═══ ตั้งบัญชี admin ที่สร้างไว้แล้ว ให้เป็นแอดมินของหน่วยงาน ═══
 insert into public.app_users (id, org_owner_id, username, role, display_name, active)
