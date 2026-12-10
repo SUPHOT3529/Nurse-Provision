@@ -1826,6 +1826,7 @@ alter table public.pi_records add column if not exists wound_eval text check (wo
 alter table public.pi_records add column if not exists wound_eval_date date;   -- .726: วันที่ประเมินแผล
 -- .728: ประเมินผู้ป่วยรายวัน (วันละ 1 ครั้ง) + โรค/ภาวะที่ติดตาม
 alter table public.pi_records add column if not exists diseases jsonb not null default '[]'::jsonb;
+alter table public.pi_records add column if not exists hapi jsonb not null default '{}'::jsonb;   -- .732 HAPI: เกณฑ์คัดออก · PPSv2 · แผลจากอุปกรณ์
 create table if not exists public.pi_daily (
   id uuid primary key default gen_random_uuid(),
   org_owner_id text not null,
