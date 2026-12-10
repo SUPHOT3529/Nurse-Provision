@@ -1822,6 +1822,8 @@ create policy pi_delete on public.pi_records for delete to authenticated
 revoke all on public.pi_records from anon;
 grant select, insert, update, delete on public.pi_records to authenticated;
 do $x$ begin alter publication supabase_realtime add table public.pi_records; exception when others then null; end $x$;   -- .724: KPI ซิงค์สด
+alter table public.pi_records add column if not exists wound_eval text check (wound_eval in ('ดีขึ้น','คงที่','แย่ลง','หายแล้ว'));   -- .726: ผลการประเมินแผลล่าสุด
+alter table public.pi_records add column if not exists wound_eval_date date;   -- .726: วันที่ประเมินแผล
 
 -- ═══ ตั้งบัญชี admin ที่สร้างไว้แล้ว ให้เป็นแอดมินของหน่วยงาน ═══
 insert into public.app_users (id, org_owner_id, username, role, display_name, active)
