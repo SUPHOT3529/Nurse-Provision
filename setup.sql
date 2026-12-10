@@ -1821,6 +1821,7 @@ create policy pi_delete on public.pi_records for delete to authenticated
   using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_records.org_owner_id and m.role in ('admin','head','deputy')));
 revoke all on public.pi_records from anon;
 grant select, insert, update, delete on public.pi_records to authenticated;
+do $x$ begin alter publication supabase_realtime add table public.pi_records; exception when others then null; end $x$;   -- .724: KPI ซิงค์สด
 
 -- ═══ ตั้งบัญชี admin ที่สร้างไว้แล้ว ให้เป็นแอดมินของหน่วยงาน ═══
 insert into public.app_users (id, org_owner_id, username, role, display_name, active)
