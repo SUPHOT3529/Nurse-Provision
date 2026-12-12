@@ -1884,3 +1884,81 @@ notify pgrst, 'reload schema';
 -- ผลลัพธ์: tables ควรเป็น 14 · admins ควรเป็น 1
 select (select count(*) from information_schema.tables where table_schema = 'public') as tables,
        (select count(*) from public.app_users where role = 'admin') as admins;
+
+-- 7) ตารางคลังจัดเก็บไฟล์กลางของหน่วยงาน (Apps Script ⇄ Supabase: เก็บ · ดึง · แก้ไข · ลบ)
+--    รองรับทุกหมวดไฟล์: ตารางเวร · ตารางโอที · RequestDay · แลกเวร · KPI · เวชระเบียน_IC
+create table if not exists public.ward_files (
+  id uuid primary key default gen_random_uuid(),
+  org_owner_id text not null,
+  drive_file_id text not null,
+  filename text not null,
+  category text not null default 'เอกสารทั่วไป',
+  period_ym text,
+  mime_type text,
+  size_bytes bigint not null default 0,
+  folder_name text,
+  drive_url text,
+  note text,
+  ward text,
+  uploaded_by text,
+  updated_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
+create unique index if not exists ward_files_org_drive_uidx
+  on public.ward_files (org_owner_id, drive_file_id);
+create index if not exists ward_files_org_cat_at
+  on public.ward_files (org_owner_id, category, updated_at desc)
+  where deleted_at is null;
+
+alter table public.ward_files enable row level security;
+alter table public.ward_files force row level security;
+
+revoke all on public.ward_files from public, anon;
+grant select, insert, update on public.ward_files to authenticated;
+
+drop policy if exists wf_select on public.ward_files;
+create policy wf_select on public.ward_files for select to authenticated
+  using (
+    deleted_at is null
+    and exists (select 1 from public.dr_me() m where m.org_owner_id = ward_files.org_owner_id)
+  );
+
+drop policy if exists wf_insert on public.ward_files;
+create policy wf_insert on public.ward_files for insert to authenticated
+  with check (
+    exists (select 1 from public.dr_me() m where m.org_owner_id = ward_files.org_owner_id)
+  );
+
+drop policy if exists wf_update on public.ward_files;
+create policy wf_update on public.ward_files for update to authenticated
+  using (
+    exists (
+      select 1 from public.dr_me() m
+      where m.org_owner_id = ward_files.org_owner_id
+        and m.role in ('admin', 'head', 'deputy', 'superadmin')
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.dr_me() m
+      where m.org_owner_id = ward_files.org_owner_id
+        and m.role in ('admin', 'head', 'deputy', 'superadmin')
+    )
+  );
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'ward_files'
+     ) then
+    execute 'alter publication supabase_realtime add table public.ward_files';
+  end if;
+exception when others then
+  null;
+end $$;
+
+notify pgrst, 'reload schema';
