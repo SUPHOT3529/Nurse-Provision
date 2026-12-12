@@ -1818,7 +1818,7 @@ create policy pi_update on public.pi_records for update to authenticated
   with check (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_records.org_owner_id));
 drop policy if exists pi_delete on public.pi_records;
 create policy pi_delete on public.pi_records for delete to authenticated
-  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_records.org_owner_id and m.role in ('admin','head','deputy')));
+  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_records.org_owner_id and (m.role in ('admin','head','deputy') or (m.nurse_id is not null and pi_records.nurse_id = m.nurse_id))));
 revoke all on public.pi_records from anon;
 grant select, insert, update, delete on public.pi_records to authenticated;
 do $x$ begin alter publication supabase_realtime add table public.pi_records; exception when others then null; end $x$;   -- .724: KPI ซิงค์สด
@@ -1860,7 +1860,7 @@ create policy pd_update on public.pi_daily for update to authenticated
   with check (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_daily.org_owner_id));
 drop policy if exists pd_delete on public.pi_daily;
 create policy pd_delete on public.pi_daily for delete to authenticated
-  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_daily.org_owner_id and m.role in ('admin','head','deputy')));
+  using (exists (select 1 from public.dr_me() m where m.org_owner_id = pi_daily.org_owner_id and (m.role in ('admin','head','deputy') or (m.nurse_id is not null and exists (select 1 from public.pi_records r where r.id = pi_daily.record_id and r.nurse_id = m.nurse_id)))));
 revoke all on public.pi_daily from anon;
 grant select, insert, update, delete on public.pi_daily to authenticated;
 do $x$ begin alter publication supabase_realtime add table public.pi_daily; exception when others then null; end $x$;
