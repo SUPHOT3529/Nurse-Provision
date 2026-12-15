@@ -1,32 +1,31 @@
 // ============================================================================
-// Supabase Edge Function: admin-reset-password  (v3.2 — สร้างบัญชี / ตั้งรหัสผ่านใหม่ / ยกเลิกบัญชี)
+// Supabase Edge Function: admin-reset-password  (v4.1 — Phase 1 Security Hardening)
 // ============================================================================
 // ฟังก์ชันนี้รันบนเซิร์ฟเวอร์ของ Supabase ด้วยสิทธิ์ service_role (ห้ามฝัง key นี้ในหน้าเว็บเด็ดขาด)
-// ใช้ทำ 2 อย่างที่ฝั่งหน้าเว็บ (anon key) ทำเองไม่ได้:
+// ใช้ทำ 3 อย่างที่ฝั่งหน้าเว็บ (anon key) ทำเองไม่ได้:
 //   action = "create" : สร้างบัญชีผู้ใช้ใหม่ให้พยาบาล (ยืนยันอีเมลให้ทันที ไม่ขึ้นกับสวิตช์ Confirm email)
-//                       และ "ซ่อมบัญชีค้าง" — กรณีเคยสมัครไว้แล้วแต่ขั้นตอนถัดไปล้มเหลว จนเจอ
-//                       "User already registered" ตอนสร้างซ้ำ ฟังก์ชันจะตั้งรหัสผ่านใหม่และผูกเข้าองค์กรให้
+//                       และซ่อมบัญชีค้างเฉพาะภายในองค์กรเดียวกันเท่านั้น
 //   action = "reset"  : ตั้งรหัสผ่านใหม่ให้บัญชีอื่นในองค์กรเดียวกัน (ค่าเริ่มต้นถ้าไม่ระบุ action)
-//   action = "delete" : ยกเลิกบัญชีถาวร (ตอนลบพยาบาลออกจากระบบ) — ลบผู้ใช้ออกจาก Auth + โปรไฟล์ + สารบบชื่อผู้ใช้
-//                       ชื่อผู้ใช้/รหัสผ่านเดิมจะใช้ไม่ได้อีก ต้องให้แอดมินสร้างบัญชีใหม่เท่านั้น
+//   action = "delete" : ยกเลิกบัญชีถาวรเฉพาะในองค์กรเดียวกัน — ลบจาก Auth + โปรไฟล์ + สารบบชื่อผู้ใช้
 //
-// วิธีติดตั้ง/อัปเดต (ผ่านหน้าเว็บ Supabase ไม่ต้องลงโปรแกรมเพิ่ม):
-//   1. Supabase Dashboard → Edge Functions → admin-reset-password → แท็บ "Code"
-//   2. ลบโค้ดเดิมทั้งหมด วางโค้ดไฟล์นี้แทน → กด "Deploy"
-//   3. แท็บ "Settings" → ปิดสวิตช์ "Verify JWT with legacy secret" → Save changes
-//      (โปรเจกต์นี้ใช้ key แบบใหม่ sb_publishable_... ถ้าเปิดสวิตช์นี้ไว้ Supabase อาจปฏิเสธคำขอ
-//       ตั้งแต่หน้าประตูด้วย 401 ก่อนถึงโค้ด — ปิดได้อย่างปลอดภัย เพราะโค้ดด้านล่างตรวจสิทธิ์เองทุกครั้ง)
-//
-// ความปลอดภัย: ตรวจทุกครั้งว่า (1) ผู้เรียกล็อกอินจริง (2) มีบทบาท admin/head/deputy
-// (3) บัญชีเป้าหมายอยู่ในองค์กรเดียวกันเท่านั้น (4) สร้างได้เฉพาะบทบาท head/deputy/nurse
+// ความปลอดภัย (v4.0):
+//   1. CORS จำกัดเฉพาะ Origin ที่อนุญาต (ค่าเริ่มต้น https://suphot3529.github.io หรือ env ALLOWED_ORIGIN)
+//   2. ไม่มีแถวโปรไฟล์ใน app_users → ตอบ 403 เสมอ ยกเว้นกรณีบูตแอดมินคนแรกที่ยืนยันได้จริง
+//      (app_users ของ org นั้นยังว่าง = 0 แถว + username_directory ของอีเมลผู้เรียกไม่ติดองค์กรอื่น
+//       + มีหลักฐานความเป็นเจ้าของ org ใน nurse_schedule_data หรือ username_directory ของตัวเอง)
+//   3. ตัดโค้ดแตะข้อมูลข้ามองค์กรออกทั้งหมด — ชื่อผู้ใช้หรือบัญชีชนกับองค์กรอื่นตอบ 409 username_taken ทันที
+//   4. ค้นหาบัญชีเดิมจาก username_directory ในองค์กรก่อน และจำกัด listUsers ไม่เกิน 5 หน้า × 200 รายการ
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+const ALLOWED_ORIGIN = (Deno.env.get("ALLOWED_ORIGIN") || "https://suphot3529.github.io").trim();
+
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
 };
 
 function json(body: unknown, status = 200) {
@@ -38,9 +37,20 @@ function json(body: unknown, status = 200) {
 
 const MANAGER_ROLES = ["admin", "head", "deputy"];
 const CREATABLE_ROLES = ["head", "deputy", "nurse"];
+const MAX_LIST_PAGES = 5;
+const LIST_PER_PAGE = 200;
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const reqOrigin = (req.headers.get("Origin") || "").trim();
+  if (req.method === "OPTIONS") {
+    if (reqOrigin && reqOrigin !== ALLOWED_ORIGIN) {
+      return new Response("forbidden origin", { status: 403, headers: { "Vary": "Origin" } });
+    }
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (reqOrigin && reqOrigin !== ALLOWED_ORIGIN) {
+    return json({ error: "forbidden: origin not allowed" }, 403);
+  }
 
   try {
     const authHeader = req.headers.get("Authorization") || "";
@@ -53,20 +63,51 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    // แก้บั๊ก v1: ต้องส่ง token เข้า getUser() ตรงๆ — ฝั่งเซิร์ฟเวอร์ไม่มี session เก็บไว้
-    // (v1 เรียก getUser() เปล่าๆ จึงได้ "Auth session missing" → ตอบ 401 ทุกครั้ง)
     const { data: { user: caller }, error: callerErr } = await admin.auth.getUser(token);
     if (callerErr || !caller) return json({ error: "invalid session: " + (callerErr?.message || "no user") }, 401);
 
     const { data: callerProfile, error: cpErr } = await admin
       .from("app_users").select("role, org_owner_id, active").eq("id", caller.id).maybeSingle();
     if (cpErr) return json({ error: "profile lookup failed: " + cpErr.message }, 500);
-    // เจ้าของข้อมูลองค์กร (แอดมินคนแรก) ถือเป็น admin เสมอ แม้แถวโปรไฟล์ของตัวเองจะหายไป
-    const orgOwnerId: string = callerProfile?.org_owner_id || caller.id;
-    const callerRole: string = callerProfile?.role || "admin";
-    const callerIsOwner = orgOwnerId === caller.id;
-    if (!callerIsOwner && (!MANAGER_ROLES.includes(callerRole) || callerProfile?.active === false)) {
-      return json({ error: "forbidden: only admin/head/deputy can manage accounts" }, 403);
+
+    let orgOwnerId: string;
+    let callerRole: string;
+
+    if (!callerProfile) {
+      // ไม่มีแถวใน app_users → ปฏิเสธ 403 เสมอ ยกเว้นกรณีบูตแอดมินคนแรกที่ยืนยันความเป็นเจ้าของ org ได้จริง:
+      // (1) app_users ของ org_owner_id = caller.id ยังว่าง (= 0 แถว)
+      // (2) อีเมลของผู้เรียกไม่ได้อยู่ใน username_directory ขององค์กรอื่น
+      // (3) มีหลักฐานความเป็นเจ้าของ org อยู่แล้ว (nurse_schedule_data ของ caller.id หรือ username_directory ของ org ตัวเอง)
+      const callerEmail = (caller.email || "").trim().toLowerCase();
+      const { count: orgMemberCount, error: omErr } = await admin
+        .from("app_users").select("id", { count: "exact", head: true }).eq("org_owner_id", caller.id);
+      if (omErr) return json({ error: "bootstrap check failed: " + omErr.message }, 500);
+
+      const { data: foreignDir } = callerEmail
+        ? await admin.from("username_directory").select("org_owner_id").eq("email", callerEmail).neq("org_owner_id", caller.id).limit(1).maybeSingle()
+        : { data: null };
+
+      const { data: ownSched } = await admin
+        .from("nurse_schedule_data").select("user_id").eq("user_id", caller.id).limit(1).maybeSingle();
+      const { data: ownDir } = callerEmail
+        ? await admin.from("username_directory").select("org_owner_id").eq("email", callerEmail).eq("org_owner_id", caller.id).limit(1).maybeSingle()
+        : { data: null };
+
+      const canBootstrapFirstAdmin = (orgMemberCount === 0) && !foreignDir && Boolean(ownSched || ownDir);
+      if (!canBootstrapFirstAdmin) {
+        return json({ error: "forbidden: caller profile required" }, 403);
+      }
+      orgOwnerId = caller.id;
+      callerRole = "admin";
+    } else {
+      if (callerProfile.active === false) {
+        return json({ error: "forbidden: caller account is inactive" }, 403);
+      }
+      orgOwnerId = callerProfile.org_owner_id;
+      callerRole = callerProfile.role;
+      if (!orgOwnerId || !MANAGER_ROLES.includes(callerRole)) {
+        return json({ error: "forbidden: only admin/head/deputy can manage accounts" }, 403);
+      }
     }
 
     const body = await req.json().catch(() => ({}));
@@ -87,76 +128,76 @@ Deno.serve(async (req: Request) => {
 
       const usernameLower = username.toLowerCase();
 
-      // หา "ผู้ใช้เดิม" ที่ใช้อีเมลนี้อยู่แล้ว (ถ้ามี)
-      let existingId: string | null = null;
-      for (let page = 1; page <= 50 && !existingId; page++) {
-        const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-        if (listErr) return json({ error: "listUsers failed: " + listErr.message }, 500);
-        const hit = list.users.find((u) => (u.email || "").toLowerCase() === email);
-        if (hit) existingId = hit.id;
-        if (list.users.length < 1000) break;
-      }
-      if (existingId && existingId === caller.id) return json({ error: "cannot overwrite your own account" }, 400);
-
-      // "องค์กรหลงทาง": บัญชีพยาบาลที่เคยถูกลบโปรไฟล์ แล้วล็อกอินด้วยแอปเวอร์ชันเก่า จนระบบสร้างให้เป็น
-      // "แอดมินขององค์กรใหม่ที่มีแต่ตัวเอง" — บัญชีแบบนี้ให้แอดมินองค์กรจริงดึงกลับมาใช้ได้ (ไม่ใช่องค์กรอื่นจริงๆ)
-      const isStraySelfOrg = async (uid: string | null) => {
-        if (!uid) return false;
-        const { data: p } = await admin.from("app_users").select("org_owner_id").eq("id", uid).maybeSingle();
-        if (p && p.org_owner_id !== uid) return false;
-        const { count } = await admin.from("app_users").select("id", { count: "exact", head: true }).eq("org_owner_id", uid).neq("id", uid);
-        return !count;
-      };
-      // องค์กรที่ "ตายแล้ว" = ไม่มีสมาชิกเหลือเลย (เช่น องค์กรหลงทางของบัญชีที่ถูกลบไปแล้ว แต่แถวสารบบชื่อผู้ใช้ยังค้างอยู่)
-      const isDeadOrg = async (org: string) => {
-        const { count } = await admin.from("app_users").select("id", { count: "exact", head: true }).eq("org_owner_id", org);
-        return !count;
-      };
-      let strayCleanup = false;
-
-      const { data: dirRow } = await admin
+      // ตรวจสารบบชื่อผู้ใช้ก่อนเสมอ — ห้ามแตะหรือลบข้อมูลขององค์กรอื่นเด็ดขาด
+      const { data: dirRow, error: dirErr } = await admin
         .from("username_directory").select("org_owner_id, email").eq("username_lower", usernameLower).maybeSingle();
+      if (dirErr) return json({ error: "directory lookup failed: " + dirErr.message }, 500);
       if (dirRow && dirRow.org_owner_id !== orgOwnerId) {
-        if (dirRow.org_owner_id === existingId && await isStraySelfOrg(existingId)) strayCleanup = true;
-        else if (usernameLower !== "admin" && await isStraySelfOrg(dirRow.org_owner_id)) {
-          // ชื่อผู้ใช้นี้ถูกองค์กรหลงทาง (มีแต่เจ้าของคนเดียว) จองไว้ด้วยบัญชีอื่น (เช่น อีเมลโดเมนเก่า)
-          // → ปลดชื่อผู้ใช้ออก + ปิดบัญชีหลงทางนั้น (ล็อกอินไม่ได้อีก) แล้วใช้ชื่อผู้ใช้นี้กับบัญชีที่แอดมินกำลังสร้าง
-          await admin.from("username_directory").delete().eq("username_lower", usernameLower);
-          await admin.from("app_users").update({ active: false }).eq("id", dirRow.org_owner_id);
-          await admin.from("nurse_schedule_data").delete().eq("user_id", dirRow.org_owner_id);
-        }
-        else if (await isDeadOrg(dirRow.org_owner_id)) {
-          // แถวสารบบค้างจากองค์กรที่ไม่มีใครเหลือแล้ว → ลบทิ้ง แล้วใช้ชื่อผู้ใช้นี้ต่อได้
-          await admin.from("username_directory").delete().eq("username_lower", usernameLower);
-        }
-        else return json({ error: "username_taken", detail: "directory belongs to another organization (" + dirRow.org_owner_id + ")" }, 409);
+        return json({ error: "username_taken", detail: "username belongs to another organization" }, 409);
       }
 
-      // 1) สร้างผู้ใช้ใน Auth (ยืนยันอีเมลให้เลย) — ถ้ามีอยู่แล้ว (บัญชีค้าง) ใช้ id เดิมแล้วตั้งรหัสผ่านใหม่
+      // ตรวจอีเมลซ้ำกับองค์กรอื่นใน username_directory ก่อนเรียก Auth API
+      const { data: emailDirRow, error: emailDirErr } = await admin
+        .from("username_directory").select("org_owner_id, username_lower").eq("email", email).limit(1).maybeSingle();
+      if (emailDirErr) return json({ error: "email directory lookup failed: " + emailDirErr.message }, 500);
+      if (emailDirRow && emailDirRow.org_owner_id !== orgOwnerId) {
+        return json({ error: "username_taken", detail: "email belongs to another organization" }, 409);
+      }
+
+      // ค้นหาบัญชีเดิม: ตรวจจาก app_users ในองค์กรตัวเองก่อน (escape wildcard _ / % และเทียบตัวอักษรตรงกันทุกตัว)
+      let existingId: string | null = null;
+      if (emailDirRow && emailDirRow.org_owner_id === orgOwnerId) {
+        const targetLower = String(emailDirRow.username_lower || "").toLowerCase();
+        const escapedPat = targetLower.replace(/[\\%_]/g, "\\$&");
+        const { data: ownUsers } = await admin
+          .from("app_users")
+          .select("id, username")
+          .eq("org_owner_id", orgOwnerId)
+          .ilike("username", escapedPat);
+        const exactOwn = (ownUsers || []).find(
+          (u: { id?: string; username?: string }) => String(u.username || "").toLowerCase() === targetLower
+        );
+        if (exactOwn?.id) existingId = exactOwn.id;
+      }
+
       let userId: string | null = null;
       let created = false;
       if (!existingId) {
+        // ลองสร้างบัญชีใน Auth โดยตรงก่อน (ไม่ต้องวน listUsers ทุกครั้ง)
         const { data: cu, error: createErr } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
-        if (!cu?.user) return json({ error: "createUser failed: " + (createErr?.message || "unknown") }, 400);
-        userId = cu.user.id; created = true;
-      } else {
+        if (cu?.user) {
+          userId = cu.user.id;
+          created = true;
+        } else if (createErr && /already|exists|registered/i.test(createErr.message)) {
+          // บัญชีค้างอยู่ใน Auth — ค้นหาแบบจำกัดหน้า (ไม่เกิน MAX_LIST_PAGES × LIST_PER_PAGE)
+          for (let page = 1; page <= MAX_LIST_PAGES && !existingId; page++) {
+            const { data: list, error: listErr } = await admin.auth.admin.listUsers({ page, perPage: LIST_PER_PAGE });
+            if (listErr) return json({ error: "listUsers failed: " + listErr.message }, 500);
+            const hit = list.users.find((u) => (u.email || "").toLowerCase() === email);
+            if (hit) existingId = hit.id;
+            if (list.users.length < LIST_PER_PAGE) break;
+          }
+          if (!existingId) {
+            return json({ error: "username_taken", detail: "email already registered" }, 409);
+          }
+        } else {
+          return json({ error: "createUser failed: " + (createErr?.message || "unknown") }, 400);
+        }
+      }
+
+      if (!created && existingId) {
+        if (existingId === caller.id) return json({ error: "cannot overwrite your own account" }, 400);
         userId = existingId;
         const { data: existingProfile } = await admin
           .from("app_users").select("org_owner_id").eq("id", userId).maybeSingle();
         if (existingProfile && existingProfile.org_owner_id !== orgOwnerId) {
-          if (await isStraySelfOrg(userId)) strayCleanup = true;
-          else return json({ error: "username_taken", detail: "account belongs to another organization" }, 409);
+          return json({ error: "username_taken", detail: "account belongs to another organization" }, 409);
         }
         const { error: updErr } = await admin.auth.admin.updateUserById(userId, { password, email_confirm: true });
         if (updErr) return json({ error: "update existing user failed: " + updErr.message }, 400);
       }
-      if (strayCleanup && userId) {
-        // ล้าง "องค์กรหลงทาง" ของบัญชีนี้ (ข้อมูลว่าง/ข้อมูลตัวอย่างที่แอปเก่าสร้างไว้) ก่อนผูกกลับเข้าองค์กรจริง
-        await admin.from("nurse_schedule_data").delete().eq("user_id", userId);
-        await admin.from("username_directory").delete().eq("org_owner_id", userId);
-      }
 
-      // 2) ผูกเข้าองค์กร (เขียนด้วย service_role — ไม่ติด RLS)
+      // ผูกเข้าองค์กร (เฉพาะ orgOwnerId ของผู้เรียกเท่านั้น)
       const { error: auErr } = await admin.from("app_users").upsert({
         id: userId, org_owner_id: orgOwnerId, username, role,
         nurse_id: nurseId, display_name: displayName, active: true,
@@ -168,32 +209,38 @@ Deno.serve(async (req: Request) => {
       });
       if (udErr) return json({ error: "username_directory write failed: " + udErr.message }, 500);
 
-      return json({ ok: true, userId, repaired: !created, reclaimedStrayOrg: strayCleanup });
+      return json({ ok: true, userId, repaired: !created });
     }
 
     // ------------------------------------------------------------------ delete
     if (action === "delete") {
       const targetUserId = String(body.targetUserId || "");
       if (!targetUserId) return json({ error: "invalid input: targetUserId required" }, 400);
-      if (targetUserId === caller.id || targetUserId === orgOwnerId) return json({ error: "cannot delete your own / the owner account" }, 400);
+      if (targetUserId === caller.id || targetUserId === orgOwnerId) {
+        return json({ error: "cannot delete your own / the owner account" }, 400);
+      }
       const { data: tp } = await admin.from("app_users").select("org_owner_id, role").eq("id", targetUserId).maybeSingle();
       if (!tp) {
-        // ไม่มีโปรไฟล์แล้ว — ถือว่าลบไปแล้ว (idempotent) แต่ต้องไม่ใช่ขององค์กรอื่น: ตรวจจากสารบบด้วยอีเมล
+        // ไม่มีแถวใน app_users แล้ว — อนุญาตลบต่อเฉพาะเมื่อยืนยันได้จาก username_directory ว่าเป็นสมาชิก org ตัวเองจริง
         const { data: u } = await admin.auth.admin.getUserById(targetUserId);
         if (!u?.user) return json({ ok: true, alreadyGone: true });
-        const { data: dir } = await admin.from("username_directory").select("org_owner_id").eq("email", (u.user.email || "").toLowerCase()).maybeSingle();
-        if (dir && dir.org_owner_id !== orgOwnerId) return json({ error: "forbidden: target account not in your organization" }, 403);
+        const { data: dir } = await admin
+          .from("username_directory").select("org_owner_id").eq("email", (u.user.email || "").toLowerCase()).maybeSingle();
+        if (!dir || dir.org_owner_id !== orgOwnerId) {
+          return json({ error: "forbidden: target account not in your organization" }, 403);
+        }
       } else {
-        if (tp.org_owner_id !== orgOwnerId) return json({ error: "forbidden: target account not in your organization" }, 403);
+        if (tp.org_owner_id !== orgOwnerId) {
+          return json({ error: "forbidden: target account not in your organization" }, 403);
+        }
         if (tp.role === "admin") return json({ error: "cannot delete an admin account" }, 400);
       }
       const { data: tu } = await admin.auth.admin.getUserById(targetUserId);
       const email = (tu?.user?.email || "").toLowerCase();
       if (email) {
         await admin.from("username_directory").delete().eq("email", email).eq("org_owner_id", orgOwnerId);
-        await admin.from("username_directory").delete().eq("email", email).eq("org_owner_id", targetUserId); // องค์กรหลงทางของบัญชีนี้เอง
       }
-      await admin.from("app_users").delete().eq("id", targetUserId);
+      await admin.from("app_users").delete().eq("id", targetUserId).eq("org_owner_id", orgOwnerId);
       const { error: delErr } = await admin.auth.admin.deleteUser(targetUserId);
       if (delErr && !/not.?found/i.test(delErr.message)) return json({ error: "deleteUser failed: " + delErr.message }, 400);
       return json({ ok: true });
