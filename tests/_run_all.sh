@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ═══════════════════════════════════════════════════════════════════════════
-# Master test runner for Round .885 / F-7 CI (zero-SKIP strict mode)
+# Master test runner for Round .885 / F-7 CI / A-12 Bridge (zero-SKIP strict mode)
 # Usage:
 #   DATABASE_URL="postgres://postgres@localhost/test_885" bash tests/_run_all.sh
 # Optional env overrides:
@@ -57,6 +57,13 @@ if missing:
     sys.exit(f"FAIL missing CSP hashes: {missing}")
 PYEOF
 
+# Check syntax of gdrive_bridge.gs (copy to temp .js for node --check compatibility)
+TMP_GS_JS="$(mktemp --suffix=.js)"
+cp "${GDRIVE_BRIDGE_GS}" "${TMP_GS_JS}"
+node --check "${TMP_GS_JS}"
+rm -f "${TMP_GS_JS}"
+echo "node --check: gdrive_bridge.gs PASS"
+
 REQUIRED_JS_TESTS=(
   "${SCRIPT_DIR}/test_885_f6.js"
   "${SCRIPT_DIR}/test_884_force_pw.js"
@@ -64,6 +71,7 @@ REQUIRED_JS_TESTS=(
   "${SCRIPT_DIR}/test_883_danger.js"
   "${REF_TEST_DIR}/test_882_pwgen.js"
   "${REF_TEST_DIR}/test_bridge_p1.js"
+  "${REF_TEST_DIR}/test_bridge_a12.js"
   "${REF_TEST_DIR}/test_kpi_export_strict.js"
 )
 
@@ -74,7 +82,7 @@ done
 echo "node --check: ALL ${#REQUIRED_JS_TESTS[@]} required test .js files PASS"
 
 echo ""
-echo "=== [2/4] Node.js Tests (885 F-6 · 884 Force-PW · 884/885 Edge v4.5 · 883 Danger · 882 PWGen · Bridge P1-02 · Strict Export P1-08) ==="
+echo "=== [2/4] Node.js Tests (885 F-6 · 884 Force-PW · 884/885 Edge v4.5 · 883 Danger · 882 PWGen · Bridge P1-02 · Bridge A-12 · Strict Export P1-08) ==="
 for jsf in "${REQUIRED_JS_TESTS[@]}"; do
   node "$jsf"
 done
@@ -102,7 +110,7 @@ run_sql() {
   psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 -f "$1"
 }
 
-# Exact baseline + .882 + .884 sequence (no new SQL in .885 / F-7)
+# Exact baseline + .882 + .884 sequence (no new SQL in .885 / F-7 / A-12)
 run_sql "${REF_TEST_DIR}/supabase_stub_for_pg16.sql"
 run_sql "${SQL_DIR}/setup.sql"
 run_sql "${SQL_DIR}/part1_hardening_2569-12.sql"
@@ -134,4 +142,4 @@ echo "$OUT"
 echo "$OUT" | grep -q "ALL CLAUDE 880 CASES PASSED" || { echo "FAIL: independent_reviewer_test_880.sql" >&2; exit 1; }
 
 echo ""
-echo "ALL ROUND .885 / F-7 SUITES COMPLETED SUCCESSFULLY"
+echo "ALL ROUND .885 / F-7 / A-12 SUITES COMPLETED SUCCESSFULLY"

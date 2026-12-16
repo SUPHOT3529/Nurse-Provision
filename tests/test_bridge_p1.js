@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit test for gdrive_bridge.gs v2.3 — P1-02 (A-04)
+ * Unit test for gdrive_bridge.gs v2.4 — P1-02 (A-04)
  * Covers:
  *  1. Upload category 'KPI' -> setSharing(PRIVATE, NONE) always + setShareableByEditors(false)
  *  2. Upload category 'เวชระเบียน_IC' -> setSharing(PRIVATE, NONE) always
@@ -113,7 +113,7 @@ function makeEnv(propsMap, rootFolder) {
       Access: { PRIVATE: 'PRIVATE', ANYONE_WITH_LINK: 'ANYONE_WITH_LINK', ANYONE: 'ANYONE' },
       Permission: { NONE: 'NONE', VIEW: 'VIEW', EDIT: 'EDIT' },
       getRootFolder: () => rootFolder,
-      getFolderById: () => rootFolder,
+      getFolderById: (id) => (id && rootFolder && id === rootFolder.getId() ? rootFolder : null),
     },
     Drive: {
       Files: { create: () => {}, update: () => {}, get: () => ({ appProperties: {} }) },
@@ -140,6 +140,7 @@ const BASE_PROPS = {
   SECRET_TOKEN: VALID_TOKEN,
   ALLOWED_EMAIL: 'head@hospital.go.th',
   KPI_EDITORS: 'kpi.editor@hospital.go.th',
+  ROOT_FOLDER_ID: 'root',
 };
 
 let passed = 0;
@@ -220,7 +221,7 @@ test('4a. Request token < 32 chars -> rejected', () => {
 
 test('4b. Script property SECRET_TOKEN < 32 chars -> rejected even if matching', () => {
   const root = makeMockFolder('root', 'WardRoot');
-  const { post } = makeEnv({ SECRET_TOKEN: 'short12345', ALLOWED_EMAIL: 'head@hospital.go.th' }, root);
+  const { post } = makeEnv({ SECRET_TOKEN: 'short12345', ALLOWED_EMAIL: 'head@hospital.go.th', ROOT_FOLDER_ID: 'root' }, root);
   const res = post({ token: 'short12345', email: 'head@hospital.go.th', action: 'ping' });
   assert.strictEqual(res.ok, false);
   assert.match(res.error, /32/);
