@@ -294,4 +294,12 @@ echo "$OUT"
 echo "$OUT" | grep -q "ALL BO-N3 CASES PASSED" || { echo "FAIL: test_bo_n3_lock.py (missing PASS line)" >&2; exit 1; }
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [12/12] N-4 (.890) live account status: nurses tab sync + 30s refresh on accounts/nurses tab (Chromium + WebKit) ==="
+require_file "${REF_TEST_DIR}/test_890_n4_live.py"
+python3 -m py_compile "${REF_TEST_DIR}/test_890_n4_live.py"
+OUT=$(python3 "${REF_TEST_DIR}/test_890_n4_live.py" --html "${HOSPITAL_HTML}" --engines chromium,webkit 2>&1) || { echo "$OUT"; echo "FAIL: test_890_n4_live.py" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL N4-890 CASES PASSED" || { echo "FAIL: test_890_n4_live.py (missing PASS line)" >&2; exit 1; }
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 SUITES COMPLETED SUCCESSFULLY"
