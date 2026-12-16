@@ -1,5 +1,5 @@
 // ============================================================================
-// Supabase Edge Function: admin-reset-password  (v4.4 — Phase 2 F-5 Password Policy)
+// Supabase Edge Function: admin-reset-password  (v4.5 — Phase 2 F-6 Rollback Fix)
 // ============================================================================
 // ฟังก์ชันนี้รันบนเซิร์ฟเวอร์ของ Supabase ด้วยสิทธิ์ service_role (ห้ามฝัง key นี้ในหน้าเว็บเด็ดขาด)
 // ใช้ทำ 3 อย่างที่ฝั่งหน้าเว็บ (anon key) ทำเองไม่ได้:
@@ -8,7 +8,7 @@
 //   action = "reset"  : ตั้งรหัสผ่านใหม่ให้บัญชีอื่นในองค์กรเดียวกัน (ค่าเริ่มต้นถ้าไม่ระบุ action)
 //   action = "delete" : ยกเลิกบัญชีถาวรเฉพาะในองค์กรเดียวกัน — ลบจาก Auth + โปรไฟล์ + สารบบชื่อผู้ใช้
 //
-// ความปลอดภัย (v4.0 → v4.4 · Verify JWT = ปิด):
+// ความปลอดภัย (v4.0 → v4.5 · Verify JWT = ปิด):
 //   1. CORS จำกัดเฉพาะ Origin ที่อนุญาต (ค่าเริ่มต้น https://suphot3529.github.io หรือ env ALLOWED_ORIGIN)
 //   2. ไม่มีแถวโปรไฟล์ใน app_users → ตอบ 403 เสมอ ยกเว้นกรณีบูตแอดมินคนแรกที่ยืนยันได้จริง
 //      (app_users ของ org นั้นยังว่าง = 0 แถว + username_directory ของอีเมลผู้เรียกไม่ติดองค์กรอื่น
@@ -20,9 +20,10 @@
 //      และปฏิเสธการจัดการบัญชีตัวเอง (caller.id), admin คนอื่น, หรือเจ้าของ org (org_owner_id) เสมอ
 //   6. v4.3 (A-02a / A-03): ห้ามเขียนทับ username_directory ที่เป็นของบัญชีอื่นใน org เดียวกัน (409)
 //      และห้าม repair บัญชี Auth ที่ไม่มีแถวผูกใน app_users หรือ username_directory ของ org ตัวเอง (409)
-//   7. v4.4 (F-5 Password Policy): ตั้ง pw_admin_set = true และ pw_must_change = true ก่อนเรียก updateUserById
-//      (ทั้ง reset และ repair ที่มีแถว app_users) พร้อม rollback pw_admin_set = false หาก updateUserById ล้มเหลว
-//      และตั้ง pw_must_change = true เสมอเมื่อสร้างหรือซ่อมบัญชีใหม่
+//   7. v4.4–v4.5 (F-5 / F-6): ตั้ง pw_admin_set = true และ pw_must_change = true ก่อนเรียก updateUserById
+//      (ทั้ง reset และ repair ที่มีแถว app_users) พร้อมอ่านค่า pw_must_change เดิมไว้ก่อน และ rollback ทั้ง
+//      pw_admin_set = false และ pw_must_change = ค่าเดิม หาก updateUserById ล้มเหลว (F6-3)
+//      และตั้ง pw_must_change = true เสมอเมื่อสร้างหรือซ่อมบัญชีใหม่สำเร็จ
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -217,7 +218,7 @@ export function createHandler(deps?: {
           }
           userId = existingId;
           const { data: existingProfile, error: epErr } = await admin
-            .from("app_users").select("org_owner_id, role").eq("id", userId).maybeSingle();
+            .from("app_users").select("org_owner_id, role, pw_must_change").eq("id", userId).maybeSingle();
           if (epErr) return json({ error: "existing profile lookup failed: " + epErr.message }, 500);
           if (existingProfile && existingProfile.org_owner_id !== orgOwnerId) {
             return json({ error: "username_taken", detail: "account belongs to another organization" }, 409);
@@ -230,7 +231,8 @@ export function createHandler(deps?: {
           if (!hasOrgAppUser && !hasOrgEmailDir) {
             return json({ error: "username_taken", detail: "email belongs to an unlinked account" }, 409);
           }
-          // F-5 (v4.4): ตั้ง pw_admin_set = true, pw_must_change = true ก่อนเรียก updateUserById
+          // F-5 / F-6 (v4.5): อ่าน pw_must_change เดิมก่อน แล้วตั้ง pw_admin_set = true, pw_must_change = true ก่อนเรียก updateUserById
+          const prevPwMustChange = Boolean(existingProfile && existingProfile.pw_must_change);
           if (hasOrgAppUser) {
             const { error: flagErr } = await admin
               .from("app_users")
@@ -244,7 +246,7 @@ export function createHandler(deps?: {
             if (hasOrgAppUser) {
               await admin
                 .from("app_users")
-                .update({ pw_admin_set: false })
+                .update({ pw_admin_set: false, pw_must_change: prevPwMustChange })
                 .eq("id", userId)
                 .eq("org_owner_id", orgOwnerId);
             }
@@ -325,7 +327,7 @@ export function createHandler(deps?: {
         return json({ error: "forbidden: cannot manage organization owner" }, 403);
       }
       const { data: targetProfile, error: rpErr } = await admin
-        .from("app_users").select("org_owner_id, role").eq("id", targetUserId).maybeSingle();
+        .from("app_users").select("org_owner_id, role, pw_must_change").eq("id", targetUserId).maybeSingle();
       if (rpErr) return json({ error: "target profile lookup failed: " + rpErr.message }, 500);
       if (!targetProfile || targetProfile.org_owner_id !== orgOwnerId) {
         return json({ error: "forbidden: target account not in your organization" }, 403);
@@ -333,7 +335,8 @@ export function createHandler(deps?: {
       if (!canManage(callerRole, targetProfile.role)) {
         return json({ error: "forbidden: insufficient role" }, 403);
       }
-      // F-5 (v4.4): ตั้ง pw_admin_set = true, pw_must_change = true ก่อนเรียก updateUserById
+      // F-5 / F-6 (v4.5): อ่าน pw_must_change เดิมก่อน แล้วตั้ง pw_admin_set = true, pw_must_change = true ก่อนเรียก updateUserById
+      const prevPwMustChange = Boolean(targetProfile.pw_must_change);
       const { error: flagErr } = await admin
         .from("app_users")
         .update({ pw_admin_set: true, pw_must_change: true })
@@ -347,7 +350,7 @@ export function createHandler(deps?: {
       if (updateErr) {
         await admin
           .from("app_users")
-          .update({ pw_admin_set: false })
+          .update({ pw_admin_set: false, pw_must_change: prevPwMustChange })
           .eq("id", targetUserId)
           .eq("org_owner_id", orgOwnerId);
         return json({ error: updateErr.message }, 400);
