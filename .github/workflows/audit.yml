@@ -1,0 +1,197 @@
+name: Phase 2 Audit CI (Linux Full + macOS WebKit iPhone 13)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux Full Audit (PG16 + Node + Bridge + Playwright Chromium/WebKit)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: test_885
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout Nurse-Provision (this repo)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: Nurse-Provision
+
+      - name: Checkout Hospital (public main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SUPHOT3529/Hospital
+          ref: main
+          path: Hospital
+
+      - name: Assemble expected directory layout & print Hospital fingerprint
+        run: |
+          cp -r Nurse-Provision/tests ./tests
+          cp -r Nurse-Provision/AppsScript ./AppsScript
+          echo "=== Hospital/index.html Fingerprint ==="
+          git -C Hospital rev-parse HEAD
+          sha256sum Hospital/index.html
+          grep -n "^const APP_VERSION" Hospital/index.html
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install PostgreSQL client & Playwright (pinned)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          python -m pip install --upgrade pip
+          python -m pip install playwright==1.66.0
+          python -m playwright install --with-deps chromium webkit
+
+      - name: Run full test suite (tests/_run_all.sh)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+          SQL_DIR: ${{ github.workspace }}/Nurse-Provision
+          HOSPITAL_HTML: ${{ github.workspace }}/Hospital/index.html
+          GDRIVE_BRIDGE_GS: ${{ github.workspace }}/AppsScript/gdrive_bridge.gs
+          SCREENSHOT_DIR: ${{ github.workspace }}/screenshots_linux
+        run: |
+          set -o pipefail
+          mkdir -p "$SCREENSHOT_DIR"
+          {
+            echo "=== Hospital/index.html Fingerprint ==="
+            git -C Hospital rev-parse HEAD
+            sha256sum Hospital/index.html
+            grep -n "^const APP_VERSION" Hospital/index.html
+            echo ""
+            bash tests/_run_all.sh
+          } 2>&1 | tee audit_linux.log
+
+      - name: Negative bug-catching test (remove z-index fix -> MUST FAIL on Chromium & WebKit)
+        run: |
+          set -euo pipefail
+          python3 - << 'PYEOF'
+          src = open("Hospital/index.html", encoding="utf-8").read()
+          out = src.replace(".swal2-container{z-index:10050!important}", "/* removed-for-negative-test */")
+          assert out != src, "FAIL: z-index rule not found in Hospital/index.html"
+          open("/tmp/index_broken_zindex.html", "w", encoding="utf-8").write(out)
+          PYEOF
+
+          {
+            echo ""
+            echo "=== [Negative Test] Stripped z-index rule MUST FAIL on Chromium & WebKit ==="
+            for eng in chromium webkit; do
+              set +e
+              OUT=$(python3 tests/test_885_zindex_playwright.py --engines "$eng" --html /tmp/index_broken_zindex.html --no-screenshots 2>&1)
+              RC=$?
+              set -e
+              echo "$OUT"
+              if [ "$RC" -eq 0 ]; then
+                echo "FAIL: ${eng} negative test unexpectedly PASSED without z-index fix!"
+                exit 1
+              fi
+              # ผ่านเฉพาะเมื่อล้มเหลวเพราะปุ่มถูก #forcePwOverlay บังเท่านั้น (ล้มเหลวด้วยเหตุอื่น = FAIL)
+              if ! echo "$OUT" | grep -Eq '\.swal2-(confirm|cancel) \([0-9]+,[0-9]+\) hit DIV#forcePwOverlay'; then
+                echo "FAIL: ${eng} negative test failed for an UNEXPECTED reason (not z-index occlusion)"
+                exit 1
+              fi
+              echo "PASS [Negative/${eng}]: caught missing z-index fix (button occluded by #forcePwOverlay)"
+            done
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Enforce zero-SKIP gate on audit_linux.log
+        run: |
+          if grep -E '\bSKIP\b' audit_linux.log; then
+            echo "FAIL: Found SKIP in audit_linux.log!"
+            exit 1
+          fi
+          echo "PASS: Zero SKIP in audit_linux.log"
+
+      - name: Upload Linux full log & WebKit screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-audit-evidence
+          path: |
+            audit_linux.log
+            screenshots_linux/
+
+  macos:
+    name: macOS WebKit Real iPhone 13 Profile
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Nurse-Provision (this repo)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: Nurse-Provision
+
+      - name: Checkout Hospital (public main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SUPHOT3529/Hospital
+          ref: main
+          path: Hospital
+
+      - name: Assemble expected directory layout & print Hospital fingerprint
+        run: |
+          cp -r Nurse-Provision/tests ./tests
+          echo "=== Hospital/index.html Fingerprint ==="
+          git -C Hospital rev-parse HEAD
+          shasum -a 256 Hospital/index.html
+          grep -n "^const APP_VERSION" Hospital/index.html
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright WebKit (pinned)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install playwright==1.66.0
+          python -m playwright install webkit
+
+      - name: Run Playwright WebKit on iPhone 13 device profile
+        run: |
+          set -o pipefail
+          mkdir -p screenshots_macos_iphone13
+          {
+            echo "=== Hospital/index.html Fingerprint ==="
+            git -C Hospital rev-parse HEAD
+            shasum -a 256 Hospital/index.html
+            grep -n "^const APP_VERSION" Hospital/index.html
+            echo ""
+            python3 tests/test_885_zindex_playwright.py \
+              --engines webkit \
+              --device "iPhone 13" \
+              --html "$PWD/Hospital/index.html" \
+              --screenshot-dir "$PWD/screenshots_macos_iphone13"
+          } 2>&1 | tee audit_macos_iphone13.log
+
+      - name: Upload macOS WebKit iPhone 13 screenshots & log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-webkit-iphone13-screenshots
+          path: |
+            audit_macos_iphone13.log
+            screenshots_macos_iphone13/
