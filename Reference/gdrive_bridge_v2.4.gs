@@ -1,0 +1,894 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * Google Apps Script Bridge v2.4 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
+ * รองรับครบ 4 คำสั่ง: เก็บ (upload) · ดึง (list/download) · แก้ไข (update) · ลบ (delete)
+ * สำหรับทุกไฟล์ในระบบ: ตารางเวร · ตารางโอที · แลกเวร · Request Day · KPI · เวชระเบียน/IC
+ * ═══════════════════════════════════════════════════════════════════════════
+ * วิธีติดตั้ง (ทำครั้งเดียวโดยหัวหน้าหอผู้ป่วย):
+ * 1. เปิด https://script.google.com ด้วยบัญชี Google Drive ของหัวหน้าหอผู้ป่วย
+ * 2. สร้างโปรเจกต์ใหม่ (หรือเปิดโปรเจกต์เดิม) → วางโค้ดนี้ทั้งหมดแทนโค้ดเดิม
+ * 3. ไปที่เมนู Project Settings (⚙️) → Script Properties → Add script property:
+ *    - ALLOWED_EMAIL        = อีเมล Google Drive ของหัวหน้าหอผู้ป่วย
+ *    - SECRET_TOKEN         = รหัสลับเชื่อมต่อ (≥ 32 ตัวอักษร — ตรงกับในหน้า "ข้อมูลหน่วยงาน")
+ *    - ROOT_FOLDER_ID       = (บังคับ) รหัสโฟลเดอร์หลักใน Google Drive (ล็อกขอบเขตฝั่งเซิร์ฟเวอร์ — ไม่อ่านจากเว็บ)
+ *    - ORG_OWNER_ID         = (แนะนำ) UUID เจ้าขององค์กรใน Supabase สำหรับซิงก์ ward_files และสิทธิ์ KPI (ไม่อ่านจากเว็บ)
+ *    - IC_SHEET_ID          = (สำหรับซิงก์ IC) รหัสไฟล์ Google Sheets ส่วนกลาง (ไม่อ่านจากเว็บ)
+ *    - WARD_NAME            = (สำหรับซิงก์ IC) ชื่อหอผู้ป่วย/แผนกสำหรับจับแถวในชีต IC (ไม่อ่านจากเว็บ)
+ *    - KPI_EDITORS          = (ไม่บังคับ) รายชื่ออีเมลผู้รับผิดชอบไฟล์ KPI/เวชระเบียน_IC คั่นด้วย , (สิทธิ์ Editor แบบ Private)
+ *    - SUPABASE_URL         = (แนะนำ) URL โปรเจกต์ Supabase เช่น https://xxxx.supabase.co
+ *    - SUPABASE_SERVICE_KEY = (แนะนำ) Service Role Key ของ Supabase (เก็บเฉพาะที่นี่ ห้ามวางในหน้าเว็บ)
+ * 4. (แนะนำ) กด Services (+) ด้านซ้าย → เพิ่ม "Drive API" (v3) เพื่อล็อกห้ามผู้ดูดาวน์โหลด/คัดลอก
+ * 5. กด Deploy → New deployment (หรือ Manage deployments → Edit → New version) → Web app
+ *    - Execute as: Me · Who has access: Anyone
+ * 6. นำ Web app URL (https://script.google.com/macros/s/.../exec) ไปวางในหน้า "ข้อมูลหน่วยงาน"
+ */
+
+function doPost(e) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var expectedToken = (props.getProperty('SECRET_TOKEN') || '').trim();
+    var allowedEmail = (props.getProperty('ALLOWED_EMAIL') || Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+
+    if (!expectedToken || expectedToken.length < 32) {
+      return jsonOut({ ok: false, error: 'SECRET_TOKEN ใน Script Properties ต้องมีอย่างน้อย 32 ตัวอักษร' });
+    }
+
+    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var reqToken = String(body.token || '').trim();
+    if (reqToken.length < 32 || !safeEq(reqToken, expectedToken)) {
+      return jsonOut({ ok: false, error: 'รหัสลับเชื่อมต่อ (Token) ไม่ถูกต้องหรือสั้นกว่า 32 ตัวอักษร' });
+    }
+
+    // หมายเหตุ (A-12c): การตรวจ email เป็นเพียง sanity check ไม่ใช่ด่านความปลอดภัย (พยาบาลทุกคนได้รับ email จาก nsd_get) — ด่านความปลอดภัยหลักคือ SECRET_TOKEN ด้านบน
+    var reqEmail = String(body.email || '').trim().toLowerCase();
+    if (allowedEmail && reqEmail !== allowedEmail) {
+      return jsonOut({ ok: false, error: 'อีเมล Google Drive ไม่ตรงกับบัญชีที่ได้รับอนุญาต' });
+    }
+
+    var action = String(body.action || 'upload').trim().toLowerCase();
+    // A-12 (R1/R3/R4): อ่านขอบเขตจาก Script Properties ฝั่งเซิร์ฟเวอร์เท่านั้น — เพิกเฉยค่า folderId/orgOwnerId/sheetId/sheetUrl/ward จากเว็บ
+    var rootId = String(props.getProperty('ROOT_FOLDER_ID') || '').trim();
+    var orgOwnerId = String(props.getProperty('ORG_OWNER_ID') || '').trim();
+    var wardName = String(props.getProperty('WARD_NAME') || '').trim();
+    var sbCfg = getSupabaseCfg(props);
+
+    // ── 0) ทดสอบเชื่อมต่อ (Ping) ──
+    if (action === 'ping') {
+      var rootOk = false;
+      var rootName = '';
+      if (rootId) {
+        try {
+          var rfPing = DriveApp.getFolderById(rootId);
+          if (rfPing) {
+            rootName = rfPing.getName();
+            rootOk = true;
+          }
+        } catch (e0) {}
+      }
+      var icSheetIdPing = String(props.getProperty('IC_SHEET_ID') || '').trim();
+      return jsonOut({
+        ok: true,
+        version: '2.4',
+        email: allowedEmail,
+        rootFolder: rootOk ? rootName : '(ยังไม่ได้ตั้งค่า ROOT_FOLDER_ID)',
+        supabaseLinked: !!sbCfg,
+        config: {
+          root: rootOk,
+          org: !!orgOwnerId,
+          icSheet: !!(icSheetIdPing && wardName)
+        },
+        actions: ['upload', 'list', 'download', 'update', 'delete', 'sheet_sync_ic', 'revoke_public', 'kpi_share_sync'],
+        message: sbCfg ? 'เชื่อมต่อ Google Drive + Supabase สำเร็จ' : 'เชื่อมต่อ Google Drive สำเร็จ (โหมดซิงก์ผ่านแอป)'
+      });
+    }
+
+    // R1: fail-closed ทุก action ยกเว้น ping ต้องมี ROOT_FOLDER_ID ที่เปิดโฟลเดอร์ได้จริง (ห้ามใช้ DriveApp.getRootFolder())
+    if (!rootId) {
+      return jsonOut({ ok: false, error: 'ROOT_FOLDER_ID ยังไม่ได้ตั้งค่า' });
+    }
+    var parentFolder;
+    try {
+      parentFolder = DriveApp.getFolderById(rootId);
+    } catch (rootErr) {
+      return jsonOut({ ok: false, error: 'ROOT_FOLDER_ID ยังไม่ได้ตั้งค่า' });
+    }
+    if (!parentFolder) {
+      return jsonOut({ ok: false, error: 'ROOT_FOLDER_ID ยังไม่ได้ตั้งค่า' });
+    }
+
+    // ── 1) เก็บ (Upload / Save) ──
+    if (action === 'upload') {
+      if (!body.dataBase64 || !body.filename) {
+        return jsonOut({ ok: false, error: 'ไม่มีข้อมูลไฟล์หรือชื่อไฟล์' });
+      }
+      if (String(body.dataBase64).length > 22 * 1024 * 1024) {
+        return jsonOut({ ok: false, error: 'ไฟล์มีขนาดใหญ่เกิน 15 MB' });
+      }
+      var safeName = cleanName(body.filename, 140);
+      var safeCat = cleanCat(body.category);
+      var safeYm = cleanYm(body.periodYm);
+      var mimeType = String(body.mimeType || 'application/octet-stream');
+      var targetFolder = ensureFolderPath(parentFolder, safeCat, safeYm);
+
+      // หากมีไฟล์ชื่อเดิมในโฟลเดอร์เดียวกัน ให้แทนที่เพื่อไม่ให้ไฟล์ซ้ำซ้อน
+      var existingIt = targetFolder.getFilesByName(safeName);
+      var bytes = Utilities.base64Decode(body.dataBase64);
+      var blob = Utilities.newBlob(bytes, mimeType, safeName);
+      var file;
+      if (existingIt.hasNext() && body.replace !== false) {
+        var oldFile = existingIt.next();
+        oldFile.setTrashed(true);
+      }
+      file = targetFolder.createFile(blob);
+
+      // ตัดสินสิทธิ์บนฝั่ง Apps Script เท่านั้น (ไม่รับ openAccess หรือรายชื่ออีเมลจากฝั่งเว็บ)
+      // ทุกไฟล์เป็น PRIVATE เสมอ — หมวด KPI / เวชระเบียน_IC แชร์ให้ KPI_EDITORS ∪ อีเมลจาก Supabase RPC ตาม permKey
+      var isKpiCat = (safeCat === 'KPI' || safeCat === 'เวชระเบียน_IC');
+      var safePermKey = cleanPermKey(body.permKey);
+      var propEditors = isKpiCat ? parseEditorEmails(props.getProperty('KPI_EDITORS'), allowedEmail) : [];
+      var shareWarn = null;
+      var rpcEmails = [];
+      if (isKpiCat && safePermKey) {
+        var rpcRes = sbFetchKpiEditorEmails(sbCfg, orgOwnerId, safePermKey);
+        rpcEmails = rpcRes.emails || [];
+        if (rpcRes.warning) shareWarn = rpcRes.warning;
+      }
+      var kpiEditors = isKpiCat ? mergeEditorEmails(propEditors, rpcEmails, allowedEmail) : [];
+      applyDlp(file, wardName, body.by, body.note, isKpiCat, kpiEditors);
+      if (isKpiCat && safePermKey) {
+        setFilePermKeyProp(file, safePermKey);
+      }
+
+      var rec = buildFileRecord(file, safeCat, safeYm, targetFolder.getName(), body, safePermKey, wardName);
+      var sbSynced = sbUpsertFiles(sbCfg, orgOwnerId, [rec]);
+      if (!orgOwnerId && !shareWarn) shareWarn = 'org_not_configured';
+      var upOut = {
+        ok: true,
+        fileId: rec.drive_file_id,
+        name: rec.filename,
+        category: rec.category,
+        periodYm: rec.period_ym,
+        permKey: rec.perm_key,
+        folder: rec.folder_name,
+        mimeType: rec.mime_type,
+        sizeBytes: rec.size_bytes,
+        url: rec.drive_url,
+        supabaseSynced: sbSynced
+      };
+      if (shareWarn) upOut.warning = shareWarn;
+      return jsonOut(upOut);
+    }
+
+    // ── 2) ดึง (List / Sync จาก Google Drive) ──
+    if (action === 'list') {
+      var filterCat = body.category && body.category !== 'all' ? cleanCat(body.category) : '';
+      var limit = Math.max(10, Math.min(300, Number(body.limit) || 150));
+      var items = [];
+      collectFolderFiles(parentFolder, filterCat, '', items, limit);
+      items.sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); });
+      var sbSynced2 = sbUpsertFiles(sbCfg, orgOwnerId, items);
+      var listOut = { ok: true, files: items, count: items.length, supabaseSynced: sbSynced2 };
+      if (!orgOwnerId) listOut.warning = 'org_not_configured';
+      return jsonOut(listOut);
+    }
+
+    // ── 2b) ดึงเนื้อหาไฟล์ (Download Base64 สำหรับเปิดดู/ดาวน์โหลด) ──
+    if (action === 'download') {
+      var dlId = String(body.fileId || '').trim();
+      if (!dlId) return jsonOut({ ok: false, error: 'ไม่ระบุ fileId' });
+      var fDl = DriveApp.getFileById(dlId);
+      if (!isFileInRoot(fDl, parentFolder)) return jsonOut({ ok: false, error: 'ไม่อนุญาตให้เข้าถึงไฟล์นอกโฟลเดอร์หน่วยงาน' });
+      if (fDl.isTrashed()) return jsonOut({ ok: false, error: 'ไฟล์นี้ถูกลบไปแล้ว' });
+      var bDl = fDl.getBlob();
+      return jsonOut({
+        ok: true,
+        fileId: fDl.getId(),
+        name: fDl.getName(),
+        mimeType: bDl.getContentType() || fDl.getMimeType(),
+        sizeBytes: fDl.getSize(),
+        url: fDl.getUrl(),
+        dataBase64: Utilities.base64Encode(bDl.getBytes())
+      });
+    }
+
+    // ── 3) แก้ไข (Update: เปลี่ยนชื่อ / ย้ายหมวด / แก้หมายเหตุ) ──
+    if (action === 'update') {
+      var upId = String(body.fileId || '').trim();
+      if (!upId) return jsonOut({ ok: false, error: 'ไม่ระบุ fileId ที่ต้องการแก้ไข' });
+      var fUp = DriveApp.getFileById(upId);
+      if (!isFileInRoot(fUp, parentFolder)) return jsonOut({ ok: false, error: 'ไม่อนุญาตให้แก้ไขไฟล์นอกโฟลเดอร์หน่วยงาน' });
+      if (fUp.isTrashed()) return jsonOut({ ok: false, error: 'ไม่สามารถแก้ไขไฟล์ที่อยู่ในถังขยะได้' });
+
+      if (body.newName) {
+        fUp.setName(cleanName(body.newName, 140));
+      }
+      var nextCat = body.newCategory ? cleanCat(body.newCategory) : cleanCat(body.category);
+      var nextYm = body.newPeriodYm !== undefined ? cleanYm(body.newPeriodYm) : cleanYm(body.periodYm);
+      var targetF = ensureFolderPath(parentFolder, nextCat, nextYm);
+      if (body.newCategory || body.newPeriodYm !== undefined) {
+        try { fUp.moveTo(targetF); } catch (mvErr) {}
+      }
+      if (body.note !== undefined) {
+        fUp.setDescription(buildDesc(wardName, body.by, body.note));
+      }
+
+      var patch = {
+        filename: fUp.getName(),
+        category: nextCat,
+        period_ym: nextYm || null,
+        folder_name: targetF.getName(),
+        note: body.note !== undefined ? String(body.note || '').slice(0, 300) : undefined,
+        updated_by: String(body.by || '').slice(0, 80),
+        updated_at: new Date().toISOString()
+      };
+      var sbPatched = sbPatchFile(sbCfg, orgOwnerId, upId, patch);
+      var updOut = {
+        ok: true,
+        fileId: fUp.getId(),
+        name: fUp.getName(),
+        category: nextCat,
+        periodYm: nextYm,
+        folder: targetF.getName(),
+        url: fUp.getUrl(),
+        supabaseSynced: sbPatched
+      };
+      if (!orgOwnerId) updOut.warning = 'org_not_configured';
+      return jsonOut(updOut);
+    }
+
+    // ── 4) ลบ (Delete / Move to Trash) ──
+    if (action === 'delete') {
+      var delId = String(body.fileId || '').trim();
+      if (!delId) return jsonOut({ ok: false, error: 'ไม่ระบุ fileId ที่ต้องการลบ' });
+      var fDel = DriveApp.getFileById(delId);
+      if (!isFileInRoot(fDel, parentFolder)) return jsonOut({ ok: false, error: 'ไม่อนุญาตให้ลบไฟล์นอกโฟลเดอร์หน่วยงาน' });
+      var delName = fDel.getName();
+      fDel.setTrashed(true);
+      var sbDel = sbPatchFile(sbCfg, orgOwnerId, delId, {
+        deleted_at: new Date().toISOString(),
+        updated_by: String(body.by || '').slice(0, 80),
+        updated_at: new Date().toISOString()
+      });
+      var delOut = { ok: true, fileId: delId, name: delName, trashed: true, supabaseSynced: sbDel };
+      if (!orgOwnerId) delOut.warning = 'org_not_configured';
+      return jsonOut(delOut);
+    }
+
+    // ── 5) สแกนและซิงก์ยอด IC / HAI ลง Google Sheets ส่วนกลางตามชื่อแผนกอัตโนมัติ ──
+    if (action === 'sheet_sync_ic') {
+      return jsonOut(handleSheetSyncIc(body, props));
+    }
+
+    // ── 6) ปิดสิทธิ์สาธารณะ (ANYONE / ANYONE_WITH_LINK) ของไฟล์เดิมในโฟลเดอร์หน่วยงานทั้งหมด (รันซ้ำได้) ──
+    if (action === 'revoke_public') {
+      return jsonOut(revokePublicInFolder(parentFolder));
+    }
+
+    // ── 7) ซิงก์สิทธิ์ Editor ของไฟล์ KPI ตาม permKey (เพิ่มผู้รับผิดชอบใหม่ + ถอนผู้ที่เลิกมอบหมาย) ──
+    if (action === 'kpi_share_sync') {
+      return jsonOut(handleKpiShareSync(parentFolder, props, sbCfg, orgOwnerId, allowedEmail, body));
+    }
+
+    return jsonOut({ ok: false, error: 'ไม่รองรับคำสั่ง: ' + action });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err && err.message ? err.message : err) });
+  }
+}
+
+/* ── Helper Functions ── */
+function safeEq(a, b) {
+  a = String(a || ''); b = String(b || '');
+  var diff = a.length ^ b.length;
+  var n = Math.min(a.length, b.length);
+  for (var i = 0; i < n; i++) diff |= (a.charCodeAt(i) ^ b.charCodeAt(i));
+  return diff === 0;
+}
+function isFileInRoot(file, rootFolder) {
+  if (!file || !rootFolder) return false;
+  var rootId = rootFolder.getId();
+  if (!rootId) return false;
+  var queue = [];
+  var seen = {};
+  var pIt = file.getParents();
+  while (pIt.hasNext()) queue.push({ f: pIt.next(), d: 0 });
+  while (queue.length) {
+    var cur = queue.shift();
+    var cid = cur.f.getId();
+    if (cid === rootId) return true;
+    if (seen[cid] || cur.d >= 5) continue;
+    seen[cid] = true;
+    var up = cur.f.getParents();
+    while (up.hasNext()) queue.push({ f: up.next(), d: cur.d + 1 });
+  }
+  return false;
+}
+function cleanName(s, maxLen) {
+  return String(s || 'document').replace(/[\\/:*?"<>|\r\n]+/g, '_').trim().slice(0, maxLen || 140) || 'document';
+}
+function cleanCat(s) {
+  return String(s || 'เอกสารทั่วไป').replace(/[\\/:*?"<>|\r\n]+/g, '_').trim().slice(0, 40) || 'เอกสารทั่วไป';
+}
+function cleanYm(s) {
+  var v = String(s || '').trim();
+  return /^\d{4}-\d{2}$/.test(v) ? v : '';
+}
+function ensureSubFolder(parent, name) {
+  var it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+function ensureFolderPath(root, cat, ym) {
+  var cDir = ensureSubFolder(root, cat);
+  return ym ? ensureSubFolder(cDir, ym) : cDir;
+}
+function buildDesc(ward, by, note) {
+  var base = 'จัดเก็บจากระบบตารางเวร/KPI · หน่วยงาน: ' + String(ward || '-') + ' · โดย: ' + String(by || '-');
+  return note ? (base + ' · หมายเหตุ: ' + String(note).slice(0, 240)) : base;
+}
+function parseEditorEmails(raw, ownerEmail) {
+  var list = String(raw || '').split(/[,;\s]+/);
+  var seen = {}, out = [];
+  var own = String(ownerEmail || '').trim().toLowerCase();
+  for (var i = 0; i < list.length; i++) {
+    var em = String(list[i] || '').trim().toLowerCase();
+    if (!em || em === own || seen[em]) continue;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) {
+      seen[em] = true;
+      out.push(em);
+    }
+  }
+  return out;
+}
+function applyDlp(file, ward, by, note, isKpiCat, kpiEditors) {
+  file.setDescription(buildDesc(ward, by, note));
+  file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+  file.setShareableByEditors(false);
+  if (isKpiCat && kpiEditors && kpiEditors.length) {
+    for (var i = 0; i < kpiEditors.length; i++) {
+      addEditorQuiet(file, kpiEditors[i]);
+    }
+  }
+  if (!isKpiCat) {
+    try {
+      if (typeof Drive !== 'undefined' && Drive.Files) {
+        if (typeof Drive.Files.update === 'function') {
+          Drive.Files.update({ copyRequiresWriterPermission: true }, file.getId());
+        } else if (typeof Drive.Files.patch === 'function') {
+          Drive.Files.patch({ copyRequiresWriterPermission: true, viewersCanCopyContent: false }, file.getId());
+        }
+      }
+    } catch (dlpErr) {}
+  }
+}
+function revokePublicInFolder(rootFolder) {
+  var stats = { ok: true, revoked: 0, scanned: 0, files: [] };
+  var stack = [{ folder: rootFolder, depth: 0 }];
+  while (stack.length && stats.scanned < 2000) {
+    var cur = stack.pop();
+    var fit = cur.folder.getFiles();
+    while (fit.hasNext() && stats.scanned < 2000) {
+      var f = fit.next();
+      if (f.isTrashed()) continue;
+      stats.scanned++;
+      try {
+        var acc = f.getSharingAccess();
+        if (acc === DriveApp.Access.ANYONE_WITH_LINK || acc === DriveApp.Access.ANYONE) {
+          f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+          f.setShareableByEditors(false);
+          stats.revoked++;
+          if (stats.files.length < 100) stats.files.push(f.getName());
+        }
+      } catch (revErr) {}
+    }
+    if (cur.depth < 6) {
+      var dit = cur.folder.getFolders();
+      while (dit.hasNext()) {
+        var sub = dit.next();
+        if (!sub.isTrashed()) stack.push({ folder: sub, depth: cur.depth + 1 });
+      }
+    }
+  }
+  return stats;
+}
+/**
+ * ฟังก์ชันสำหรับหัวหน้าหอกด Run โดยตรงใน Google Apps Script Editor (ไม่มีพารามิเตอร์)
+ * ถอนสิทธิ์แชร์สาธารณะ (ANYONE_WITH_LINK / ANYONE) ของไฟล์เก่าทั้งหมดใน ROOT_FOLDER_ID หรือ Root
+ */
+function runRevokePublic() {
+  var props = PropertiesService.getScriptProperties();
+  var rootId = String(props.getProperty('ROOT_FOLDER_ID') || '').trim();
+  if (!rootId) {
+    var errRes = { ok: false, error: 'ROOT_FOLDER_ID ยังไม่ได้ตั้งค่า' };
+    Logger.log('runRevokePublic: ' + JSON.stringify(errRes));
+    return errRes;
+  }
+  var rootFolder = DriveApp.getFolderById(rootId);
+  var res = revokePublicInFolder(rootFolder);
+  Logger.log('runRevokePublic [' + rootFolder.getName() + ']: ' + JSON.stringify(res));
+  return res;
+}
+function buildFileRecord(file, cat, ym, folderName, body, permKey, wardName) {
+  var nowIso = new Date().toISOString();
+  var pk = cleanPermKey(permKey !== undefined ? permKey : (body && body.permKey));
+  return {
+    drive_file_id: file.getId(),
+    filename: file.getName(),
+    category: cat,
+    period_ym: ym || null,
+    perm_key: pk || null,
+    mime_type: file.getMimeType() || (body && body.mimeType) || 'application/octet-stream',
+    size_bytes: file.getSize() || 0,
+    folder_name: folderName || cat,
+    drive_url: file.getUrl(),
+    note: body && body.note ? String(body.note).slice(0, 300) : '',
+    ward: wardName ? String(wardName).slice(0, 120) : '',
+    uploaded_by: body && body.by ? String(body.by).slice(0, 80) : '',
+    updated_by: body && body.by ? String(body.by).slice(0, 80) : '',
+    updated_at: nowIso,
+    deleted_at: null
+  };
+}
+function collectFolderFiles(root, filterCat, curYm, out, limit) {
+  var catIt = root.getFolders();
+  while (catIt.hasNext() && out.length < limit) {
+    var catDir = catIt.next();
+    var catName = catDir.getName();
+    if (filterCat && catName !== filterCat) continue;
+    pushFilesInDir(catDir, catName, '', out, limit);
+    var ymIt = catDir.getFolders();
+    while (ymIt.hasNext() && out.length < limit) {
+      var ymDir = ymIt.next();
+      pushFilesInDir(ymDir, catName, cleanYm(ymDir.getName()), out, limit);
+    }
+  }
+}
+function pushFilesInDir(dir, catName, ym, out, limit) {
+  var fIt = dir.getFiles();
+  while (fIt.hasNext() && out.length < limit) {
+    var f = fIt.next();
+    if (f.isTrashed()) continue;
+    var desc = f.getDescription() || '';
+    var noteM = desc.match(/หมายเหตุ:\s*(.*)$/);
+    out.push({
+      drive_file_id: f.getId(),
+      filename: f.getName(),
+      category: catName,
+      period_ym: ym || null,
+      mime_type: f.getMimeType() || '',
+      size_bytes: f.getSize() || 0,
+      folder_name: ym ? (catName + '/' + ym) : catName,
+      drive_url: f.getUrl(),
+      note: noteM ? noteM[1].trim() : '',
+      updated_at: f.getLastUpdated().toISOString(),
+      deleted_at: null
+    });
+  }
+}
+
+/* ── Apps Script ⇄ Supabase Direct Sync (REST API) ── */
+function getSupabaseCfg(props) {
+  var url = (props.getProperty('SUPABASE_URL') || '').trim().replace(/\/+$/, '');
+  var key = (props.getProperty('SUPABASE_SERVICE_KEY') || '').trim();
+  return (url && key) ? { url: url, key: key } : null;
+}
+function sbUpsertFiles(sb, orgOwnerId, records) {
+  if (!sb || !orgOwnerId || !records || !records.length) return false;
+  try {
+    var payload = records.map(function (r) {
+      return Object.assign({ org_owner_id: String(orgOwnerId) }, r);
+    });
+    var res = UrlFetchApp.fetch(sb.url + '/rest/v1/ward_files?on_conflict=org_owner_id,drive_file_id', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: {
+        apikey: sb.key,
+        Authorization: 'Bearer ' + sb.key,
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+    return res.getResponseCode() >= 200 && res.getResponseCode() < 300;
+  } catch (e) {
+    return false;
+  }
+}
+function sbPatchFile(sb, orgOwnerId, driveFileId, patchObj) {
+  if (!sb || !orgOwnerId || !driveFileId) return false;
+  try {
+    var clean = {};
+    Object.keys(patchObj).forEach(function (k) { if (patchObj[k] !== undefined) clean[k] = patchObj[k]; });
+    var q = '?org_owner_id=eq.' + encodeURIComponent(String(orgOwnerId)) + '&drive_file_id=eq.' + encodeURIComponent(String(driveFileId));
+    var res = UrlFetchApp.fetch(sb.url + '/rest/v1/ward_files' + q, {
+      method: 'patch',
+      contentType: 'application/json',
+      headers: {
+        apikey: sb.key,
+        Authorization: 'Bearer ' + sb.key,
+        Prefer: 'return=minimal'
+      },
+      payload: JSON.stringify(clean),
+      muteHttpExceptions: true
+    });
+    return res.getResponseCode() >= 200 && res.getResponseCode() < 300;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* ── Task 5 (v2.2): สิทธิ์ไฟล์ KPI รายเอกสาร (perm_key) + ซิงก์ Editor อัตโนมัติ ── */
+function cleanPermKey(s) {
+  var v = String(s || '').trim().toLowerCase();
+  return /^[a-z_]{1,32}$/.test(v) ? v : '';
+}
+function mergeEditorEmails(listA, listB, ownerEmail) {
+  var own = String(ownerEmail || '').trim().toLowerCase();
+  var seen = {}, out = [];
+  var all = (listA || []).concat(listB || []);
+  for (var i = 0; i < all.length; i++) {
+    var em = String(all[i] || '').trim().toLowerCase();
+    if (!em || em === own || seen[em]) continue;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) {
+      seen[em] = true;
+      out.push(em);
+    }
+  }
+  return out;
+}
+function addEditorQuiet(file, email) {
+  try {
+    if (typeof Drive !== 'undefined' && Drive.Permissions && typeof Drive.Permissions.create === 'function') {
+      Drive.Permissions.create(
+        { type: 'user', role: 'writer', emailAddress: email },
+        file.getId(),
+        { sendNotificationEmail: false }
+      );
+      return true;
+    }
+  } catch (e1) {}
+  try {
+    file.addEditor(email);
+    return true;
+  } catch (e2) {
+    return false;
+  }
+}
+function isDriveApiV3() {
+  return typeof Drive !== 'undefined' && !!Drive.Files && typeof Drive.Files.create === 'function';
+}
+function setFilePermKeyProp(file, permKey) {
+  var pk = cleanPermKey(permKey);
+  if (!pk || typeof Drive === 'undefined') return;
+  try {
+    if (isDriveApiV3() && typeof Drive.Files.update === 'function') {
+      Drive.Files.update({ appProperties: { perm_key: pk } }, file.getId());
+    } else if (Drive.Properties && typeof Drive.Properties.insert === 'function') {
+      Drive.Properties.insert({ key: 'perm_key', value: pk, visibility: 'PRIVATE' }, file.getId());
+    }
+  } catch (e) {}
+}
+function getFilePermKeyProp(file) {
+  if (typeof Drive === 'undefined') return '';
+  try {
+    if (isDriveApiV3() && Drive.Files && typeof Drive.Files.get === 'function') {
+      var meta = Drive.Files.get(file.getId(), { fields: 'appProperties' });
+      if (meta && meta.appProperties && meta.appProperties.perm_key) {
+        return cleanPermKey(meta.appProperties.perm_key);
+      }
+      return '';
+    }
+    if (Drive.Properties && typeof Drive.Properties.get === 'function') {
+      var prop = Drive.Properties.get(file.getId(), 'perm_key', { visibility: 'PRIVATE' });
+      if (prop && prop.value) return cleanPermKey(prop.value);
+    }
+  } catch (e) {}
+  return '';
+}
+function sbFetchKpiEditorEmails(sb, orgOwnerId, permKey) {
+  if (!orgOwnerId) return { emails: [], warning: 'org_not_configured' };
+  if (!sb) return { emails: [], warning: 'sb_not_configured' };
+  if (!permKey) return { emails: [], warning: null };
+  try {
+    var res = UrlFetchApp.fetch(sb.url + '/rest/v1/rpc/kpi_doc_editor_emails_for', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: {
+        apikey: sb.key,
+        Authorization: 'Bearer ' + sb.key
+      },
+      payload: JSON.stringify({
+        p_org: String(orgOwnerId),
+        p_perm_key: String(permKey)
+      }),
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() < 200 || res.getResponseCode() >= 300) {
+      return { emails: [], warning: 'sb_rpc_failed' };
+    }
+    var arr = JSON.parse(res.getContentText() || '[]');
+    var out = [];
+    if (Array.isArray(arr)) {
+      for (var i = 0; i < arr.length; i++) {
+        var em = typeof arr[i] === 'string' ? arr[i] : (arr[i] && arr[i].email);
+        if (em) out.push(String(em).trim().toLowerCase());
+      }
+    }
+    return { emails: out, warning: null };
+  } catch (e) {
+    return { emails: [], warning: 'sb_rpc_failed' };
+  }
+}
+function sbFetchFileIdsByPermKey(sb, orgOwnerId, permKey, limit) {
+  if (!sb || !orgOwnerId || !permKey) return [];
+  try {
+    var q = '?org_owner_id=eq.' + encodeURIComponent(String(orgOwnerId))
+      + '&perm_key=eq.' + encodeURIComponent(String(permKey))
+      + '&deleted_at=is.null&select=drive_file_id&limit=' + (limit || 200);
+    var res = UrlFetchApp.fetch(sb.url + '/rest/v1/ward_files' + q, {
+      method: 'get',
+      headers: {
+        apikey: sb.key,
+        Authorization: 'Bearer ' + sb.key
+      },
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() < 200 || res.getResponseCode() >= 300) return [];
+    var rows = JSON.parse(res.getContentText() || '[]');
+    var ids = [];
+    if (Array.isArray(rows)) {
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i] && rows[i].drive_file_id) ids.push(String(rows[i].drive_file_id));
+      }
+    }
+    return ids;
+  } catch (e) {
+    return [];
+  }
+}
+function collectDriveFilesByPermKey(rootFolder, permKey, seenIds, outFiles, maxFiles) {
+  var targetCats = ['KPI', 'เวชระเบียน_IC'];
+  var stack = [];
+  var cIt = rootFolder.getFolders();
+  while (cIt.hasNext()) {
+    var cd = cIt.next();
+    if (!cd.isTrashed() && targetCats.indexOf(cd.getName()) >= 0) {
+      stack.push({ folder: cd, depth: 0 });
+    }
+  }
+  while (stack.length && outFiles.length < maxFiles) {
+    var cur = stack.pop();
+    var fIt = cur.folder.getFiles();
+    while (fIt.hasNext() && outFiles.length < maxFiles) {
+      var f = fIt.next();
+      if (f.isTrashed()) continue;
+      var fid = f.getId();
+      if (seenIds[fid]) continue;
+      if (getFilePermKeyProp(f) === permKey) {
+        seenIds[fid] = true;
+        outFiles.push(f);
+      }
+    }
+    if (cur.depth < 3) {
+      var subIt = cur.folder.getFolders();
+      while (subIt.hasNext()) {
+        var sub = subIt.next();
+        if (!sub.isTrashed()) stack.push({ folder: sub, depth: cur.depth + 1 });
+      }
+    }
+  }
+}
+function handleKpiShareSync(parentFolder, props, sbCfg, orgOwnerId, allowedEmail, body) {
+  var permKey = cleanPermKey(body.permKey);
+  if (!permKey) {
+    return { ok: false, error: 'permKey ไม่ถูกต้อง (ต้องเป็น a-z หรือ _ ความยาว 1–32 ตัวอักษร)' };
+  }
+  var MAX_FILES = 200;
+  var normAllowed = String(allowedEmail || '').trim().toLowerCase();
+  var propEditors = parseEditorEmails(props.getProperty('KPI_EDITORS'), normAllowed);
+  var rpcRes = sbFetchKpiEditorEmails(sbCfg, orgOwnerId, permKey);
+  var skipRemove = !!rpcRes.warning;
+  var desired = mergeEditorEmails(propEditors, rpcRes.emails || [], normAllowed);
+  var desiredMap = {};
+  for (var di = 0; di < desired.length; di++) desiredMap[desired[di]] = true;
+
+  var protectedMap = {};
+  if (normAllowed) protectedMap[normAllowed] = true;
+  for (var pi = 0; pi < propEditors.length; pi++) protectedMap[propEditors[pi]] = true;
+
+  var seenIds = {};
+  var targetFiles = [];
+  var sbIds = sbFetchFileIdsByPermKey(sbCfg, orgOwnerId, permKey, MAX_FILES);
+  for (var si = 0; si < sbIds.length && targetFiles.length < MAX_FILES; si++) {
+    var fid = sbIds[si];
+    if (seenIds[fid]) continue;
+    try {
+      var f = DriveApp.getFileById(fid);
+      if (f.isTrashed()) continue;
+      if (!isFileInRoot(f, parentFolder)) continue;
+      seenIds[fid] = true;
+      targetFiles.push(f);
+    } catch (fErr) {}
+  }
+  if (!sbCfg || targetFiles.length === 0) {
+    collectDriveFilesByPermKey(parentFolder, permKey, seenIds, targetFiles, MAX_FILES);
+  }
+
+  var added = 0, removed = 0;
+  for (var fi = 0; fi < targetFiles.length; fi++) {
+    var tf = targetFiles[fi];
+    try {
+      tf.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+      tf.setShareableByEditors(false);
+    } catch (shErr) {}
+    var ownerEmail = '';
+    try {
+      var ow = tf.getOwner();
+      if (ow && ow.getEmail) ownerEmail = String(ow.getEmail() || '').trim().toLowerCase();
+    } catch (owErr) {}
+
+    var curMap = {};
+    try {
+      var eds = tf.getEditors();
+      for (var ei = 0; ei < eds.length; ei++) {
+        var eEm = String(eds[ei].getEmail() || '').trim().toLowerCase();
+        if (eEm) curMap[eEm] = true;
+      }
+    } catch (edErr) {}
+
+    for (var ai = 0; ai < desired.length; ai++) {
+      var addEm = desired[ai];
+      if (addEm === ownerEmail || curMap[addEm]) continue;
+      if (addEditorQuiet(tf, addEm)) added++;
+    }
+    if (!skipRemove) {
+      var curKeys = Object.keys(curMap);
+      for (var ri = 0; ri < curKeys.length; ri++) {
+        var remEm = curKeys[ri];
+        if (remEm === ownerEmail || protectedMap[remEm] || desiredMap[remEm]) continue;
+        try {
+          tf.removeEditor(remEm);
+          removed++;
+        } catch (rmErr) {}
+      }
+    }
+  }
+
+  var out = { ok: true, permKey: permKey, files: targetFiles.length, added: added, removed: removed, skippedRemove: skipRemove };
+  if (rpcRes.warning) out.warning = rpcRes.warning;
+  return out;
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ── IC / HAI Google Sheets Auto-Scan & Direct Sync ── */
+function normWardKey(s) {
+  return String(s || '')
+    .replace(/^(หอผู้ป่วย|แผนก|งาน|ตึก|หน่วย)\s*/i, '')
+    .replace(/[\s\u200B\uFEFF]+/g, '')
+    .toLowerCase();
+}
+function normTabKey(s) {
+  return String(s || '').replace(/[\s.]+/g, '').toLowerCase();
+}
+function handleSheetSyncIc(body, props) {
+  var ssId = String((props && props.getProperty('IC_SHEET_ID')) || '').trim();
+  var ward = String((props && props.getProperty('WARD_NAME')) || '').trim();
+  if (!ssId || !ward) {
+    return { ok: false, error: 'IC_SHEET_ID/WARD_NAME ยังไม่ได้ตั้งค่า' };
+  }
+  var targetKey = normWardKey(ward);
+  if (!targetKey) {
+    return { ok: false, error: 'IC_SHEET_ID/WARD_NAME ยังไม่ได้ตั้งค่า' };
+  }
+
+  var ss;
+  try {
+    ss = SpreadsheetApp.openById(ssId);
+  } catch (openErr) {
+    return { ok: false, error: 'บัญชี Google Drive นี้ยังไม่มีสิทธิ์เปิด/แก้ไขไฟล์ Google Sheets ส่วนกลาง กรุณาขอสิทธิ์ Editor ก่อนครับ' };
+  }
+  var tabName = String(body.tabName || '').trim();
+  var monthName = String(body.monthName || '').trim();
+  var tabs = ss.getSheets();
+  var sheet = null;
+  var tKey = normTabKey(tabName);
+  var mKey = normTabKey(monthName);
+  for (var i = 0; i < tabs.length; i++) {
+    var nm = tabs[i].getName();
+    var nk = normTabKey(nm);
+    if ((tKey && nk === tKey) || (mKey && nk === mKey)) { sheet = tabs[i]; break; }
+  }
+  if (!sheet && tKey) {
+    for (var i2 = 0; i2 < tabs.length; i2++) {
+      var nk2 = normTabKey(tabs[i2].getName());
+      if (nk2.indexOf(tKey) >= 0) { sheet = tabs[i2]; break; }
+    }
+  }
+  if (!sheet) return { ok: false, notFound: true, error: 'ไม่พบแท็บเดือน "' + tabName + '" ใน Google Sheets' };
+
+  // สแกนคอลัมน์ A-B (แถว 1-60) หาแถวที่ตรงกับชื่อแผนกตัวเอง
+  var maxRow = Math.min(Math.max(sheet.getLastRow(), 40), 60);
+  var maxCol = Math.min(Math.max(sheet.getLastColumn(), 12), 20);
+  var vals = sheet.getRange(1, 1, maxRow, maxCol).getDisplayValues();
+  var matchRow = -1, matchCol = -1, matchLabel = '';
+
+  // รอบที่ 1: ตรงชื่อแผนกแบบแม่นยำ
+  for (var r = 0; r < vals.length && matchRow < 0; r++) {
+    for (var c = 0; c < Math.min(2, vals[r].length); c++) {
+      var ck = normWardKey(vals[r][c]);
+      if (ck && ck === targetKey) {
+        matchRow = r + 1; matchCol = c + 1; matchLabel = String(vals[r][c]).trim(); break;
+      }
+    }
+  }
+  // รอบที่ 2: ตรงบางส่วน (เช่น "หอผู้ป่วยอายุรกรรมชาย" กับ "อายุรกรรมชาย")
+  if (matchRow < 0 && targetKey.length >= 2) {
+    for (var r2 = 0; r2 < vals.length && matchRow < 0; r2++) {
+      for (var c2 = 0; c2 < Math.min(2, vals[r2].length); c2++) {
+        var ck2 = normWardKey(vals[r2][c2]);
+        if (ck2 && ck2.length >= 2 && (ck2.indexOf(targetKey) >= 0 || targetKey.indexOf(ck2) >= 0)) {
+          matchRow = r2 + 1; matchCol = c2 + 1; matchLabel = String(vals[r2][c2]).trim(); break;
+        }
+      }
+    }
+  }
+  if (matchRow < 0) {
+    return { ok: false, notFound: true, tabName: sheet.getName(), ward: ward, error: 'สแกนไม่พบแผนก "' + ward + '" ในแท็บ "' + sheet.getName() + '"' };
+  }
+  if (body.scanOnly) {
+    return { ok: true, matched: true, tabName: sheet.getName(), row: matchRow, matchedLabel: matchLabel, sheetName: ss.getName() };
+  }
+
+  // ตรวจหาคอลัมน์จากหัวตาราง (แถว 1-4) พร้อมค่าเริ่มต้นมาตรฐาน
+  var cols = {
+    dc: matchCol + 1, days: matchCol + 2, hai: matchCol + 3, rate: matchCol + 4,
+    haiCase: matchCol + 5, device: matchCol + 6, annual: matchCol + 7, icRound: matchCol + 8
+  };
+  var hdrLimit = Math.min(4, vals.length);
+  for (var hr = 0; hr < hdrLimit; hr++) {
+    for (var hc = matchCol; hc < vals[hr].length; hc++) {
+      var htxt = String(vals[hr][hc] || '').trim();
+      if (!htxt) continue;
+      var colIdx = hc + 1;
+      if (/จำหน่าย|discharge/i.test(htxt)) cols.dc = colIdx;
+      else if (/วันนอน|pt\s*day/i.test(htxt)) cols.days = colIdx;
+      else if (/rate|อัตรา/i.test(htxt)) cols.rate = colIdx;
+      else if (/กรณีพบ|ข้อมูลผู้ป่วย/i.test(htxt)) cols.haiCase = colIdx;
+      else if (/device|อุปกรณ์/i.test(htxt)) cols.device = colIdx;
+      else if (/สรุปรายปี|ตัวชี้วัด/i.test(htxt)) cols.annual = colIdx;
+      else if (/ic\s*round/i.test(htxt)) cols.icRound = colIdx;
+      else if (/จำนวน\s*hai|^hai$|ติดเชื้อ/i.test(htxt)) cols.hai = colIdx;
+    }
+  }
+
+  var rec = body.record || {};
+  function setVal(col, val, keepFormula) {
+    if (val === '' || val === null || typeof val === 'undefined') return;
+    var rng = sheet.getRange(matchRow, col);
+    if (keepFormula && rng.getFormula()) return;
+    rng.setValue(val);
+  }
+  setVal(cols.dc, rec.dc, false);
+  setVal(cols.days, rec.days, false);
+  setVal(cols.hai, rec.hai, false);
+  if (rec.days > 0 && rec.hai !== '' && rec.hai !== null && typeof rec.hai !== 'undefined') {
+    var rateVal = Math.round((Number(rec.hai) / Number(rec.days)) * 100000) / 100;
+    setVal(cols.rate, rateVal, true);
+  }
+  setVal(cols.haiCase, rec.haiCase, false);
+  setVal(cols.device, rec.device, false);
+  setVal(cols.annual, rec.annual, false);
+  setVal(cols.icRound, rec.icRound, false);
+  SpreadsheetApp.flush();
+
+  return {
+    ok: true,
+    synced: true,
+    tabName: sheet.getName(),
+    row: matchRow,
+    matchedLabel: matchLabel,
+    sheetName: ss.getName()
+  };
+}
