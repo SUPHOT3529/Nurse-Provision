@@ -254,6 +254,76 @@ jobs:
             fi
             echo "PASS [Negative/A-08]: caught spoofed x-forwarded-for bypass on pre-A-08 rl_hit (A08_FAIL T1)"
           } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (A-11 active/role against Reference/a11_before_live.sql)
+        env:
+          A11_DB_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_a11
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] A-11 MUST FAIL against Reference/a11_before_live.sql ==="
+            psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f Reference/a11_before_live.sql
+            set +e
+            OUT=$(psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f tests/test_a11_r06.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: A-11 negative test unexpectedly PASSED on pre-A-11 definitions!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "A11_FAIL T1"; then
+              echo "FAIL: A-11 negative test failed for an UNEXPECTED reason (missing A11_FAIL T1)"
+              exit 1
+            fi
+            echo "PASS [Negative/A-11]: caught null-active caller accepted by pre-A-11 dr_me (A11_FAIL T1)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (R-05 RPC matrix against Reference/r05_mutant_swap_head_assign.sql)
+        env:
+          A11_DB_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_a11
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] R-05 MUST FAIL against Reference/r05_mutant_swap_head_assign.sql ==="
+            psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f Nurse-Provision/part1_a11_active_role_2569-12.sql
+            psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f Reference/r05_mutant_swap_head_assign.sql
+            set +e
+            OUT=$(psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f tests/test_r05_rpc_matrix.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: R-05 negative test unexpectedly PASSED on mutant swap_head_assign!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "R05_FAIL swap_head_assign nurse"; then
+              echo "FAIL: R-05 negative test failed for an UNEXPECTED reason (missing R05_FAIL swap_head_assign nurse)"
+              exit 1
+            fi
+            echo "PASS [Negative/R-05]: matrix caught nurse escalation in mutant swap_head_assign"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (A-11 Edge against Reference/admin-reset-password_v4.5.ts)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] A-11 Edge MUST FAIL against Reference/admin-reset-password_v4.5.ts ==="
+            set +e
+            OUT=$(EDGE_TS="$PWD/Reference/admin-reset-password_v4.5.ts" node tests/test_a11_edge.js 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: A-11 Edge negative test unexpectedly PASSED on v4.5!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "A11_EDGE_FAIL E1"; then
+              echo "FAIL: A-11 Edge negative test failed for an UNEXPECTED reason (missing A11_EDGE_FAIL E1)"
+              exit 1
+            fi
+            echo "PASS [Negative/A-11 Edge]: caught null-active caller accepted by v4.5 (A11_EDGE_FAIL E1)"
+          } 2>&1 | tee -a audit_linux.log
       - name: Enforce zero-SKIP gate on audit_linux.log
         run: |
           if grep -E '\bSKIP\b' audit_linux.log; then
