@@ -263,4 +263,35 @@ if n:
 PYEOF
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [10/10] WO-UI (.889) mobile layout: bars · sub-header · org hero · Request Day log (Chromium + WebKit) ==="
+require_file "${REF_TEST_DIR}/test_889_ui_mobile.py"
+python3 -m py_compile "${REF_TEST_DIR}/test_889_ui_mobile.py"
+OUT=$(python3 "${REF_TEST_DIR}/test_889_ui_mobile.py" --html "${HOSPITAL_HTML}" --engines chromium,webkit 2>&1) || { echo "$OUT"; echo "FAIL: test_889_ui_mobile.py" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL UI-889 CASES PASSED" || { echo "FAIL: test_889_ui_mobile.py (missing PASS line)" >&2; exit 1; }
+
+echo ""
+echo "=== [11/11] WO-3 backend: A-09 per-IP rate limit + N-2 audit_log grant (fresh DB test_bo) + N-3 admin login lock (Chromium + WebKit) ==="
+BO_SQL="${SQL_DIR}/backoffice_a09_n2_2569-12.sql"
+export ADMIN_HTML="${ADMIN_HTML:-${ROOT_DIR}/Hospital-Admin/index.html}"
+for f in "${BO_SQL}" "${ADMIN_HTML}" "${REF_TEST_DIR}/supabase_stub_db_for_pg16.sql" "${REF_TEST_DIR}/bo_stub_for_pg16.sql" "${REF_TEST_DIR}/test_bo_a09.sql" "${REF_TEST_DIR}/test_bo_n3_lock.py"; do require_file "$f"; done
+BO_DB_URL="${DATABASE_URL%/*}/test_bo"
+psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 -c "drop database if exists test_bo" -c "create database test_bo"
+for f in "${REF_TEST_DIR}/supabase_stub_db_for_pg16.sql" "${REF_TEST_DIR}/bo_stub_for_pg16.sql" "${BO_SQL}" "${BO_SQL}"; do
+  echo "--- psql[test_bo]: $f ---"
+  psql "${BO_DB_URL}" -v ON_ERROR_STOP=1 -f "$f"
+done
+OUT=$(psql -v ON_ERROR_STOP=1 "${BO_DB_URL}" -f "${REF_TEST_DIR}/test_bo_a09.sql" 2>&1) || { echo "$OUT"; echo "FAIL: test_bo_a09.sql" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL BO-09 CASES PASSED" || { echo "FAIL: test_bo_a09.sql (missing PASS line)" >&2; exit 1; }
+BO_DEPS="${ROOT_DIR}/.bo_deps"
+npm install --silent --no-save --no-package-lock --no-audit --no-fund --prefix "${BO_DEPS}" @supabase/supabase-js@2.120.0
+SBJS="${BO_DEPS}/node_modules/@supabase/supabase-js/dist/umd/supabase.js"
+require_file "${SBJS}"
+python3 -m py_compile "${REF_TEST_DIR}/test_bo_n3_lock.py"
+OUT=$(python3 "${REF_TEST_DIR}/test_bo_n3_lock.py" --html "${ADMIN_HTML}" --sbjs "${SBJS}" --engines chromium,webkit 2>&1) || { echo "$OUT"; echo "FAIL: test_bo_n3_lock.py" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL BO-N3 CASES PASSED" || { echo "FAIL: test_bo_n3_lock.py (missing PASS line)" >&2; exit 1; }
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 SUITES COMPLETED SUCCESSFULLY"
