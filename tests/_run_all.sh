@@ -150,4 +150,18 @@ require_file "${REF_TEST_DIR}/test_886_vault_mobile.py"
 python3 "${REF_TEST_DIR}/test_886_vault_mobile.py" --html "${HOSPITAL_HTML}" --engines chromium,webkit
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [6/6] A-06 Backup Password -> Supabase Vault ==="
+run_sql "${REF_TEST_DIR}/vault_stub_for_pg16.sql"
+run_sql "${REF_TEST_DIR}/test_a06_seed_legacy.sql"
+run_sql "${SQL_DIR}/part1_bk_vault_2569-12.sql"
+run_sql "${SQL_DIR}/part1_bk_vault_2569-12.sql"
+require_file "${REF_TEST_DIR}/test_a06_bk_vault.sql"
+echo "--- psql: ${REF_TEST_DIR}/test_a06_bk_vault.sql ---"
+OUT=$(psql -v ON_ERROR_STOP=1 "${DATABASE_URL}" -f "${REF_TEST_DIR}/test_a06_bk_vault.sql" 2>&1) || { echo "$OUT"; echo "FAIL: test_a06_bk_vault.sql" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL A-06 CASES PASSED" || { echo "FAIL: test_a06_bk_vault.sql (missing PASS line)" >&2; exit 1; }
+require_file "${REF_TEST_DIR}/test_protected_blocks.sh"
+bash -n "${REF_TEST_DIR}/test_protected_blocks.sh"
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 SUITES COMPLETED SUCCESSFULLY"
