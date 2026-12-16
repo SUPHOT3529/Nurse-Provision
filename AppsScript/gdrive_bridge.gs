@@ -1,6 +1,6 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * Google Apps Script Bridge v2.4 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
+ * Google Apps Script Bridge v2.5 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
  * รองรับครบ 4 คำสั่ง: เก็บ (upload) · ดึง (list/download) · แก้ไข (update) · ลบ (delete)
  * สำหรับทุกไฟล์ในระบบ: ตารางเวร · ตารางโอที · แลกเวร · Request Day · KPI · เวชระเบียน/IC
  * ═══════════════════════════════════════════════════════════════════════════
@@ -21,6 +21,7 @@
  * 5. กด Deploy → New deployment (หรือ Manage deployments → Edit → New version) → Web app
  *    - Execute as: Me · Who has access: Anyone
  * 6. นำ Web app URL (https://script.google.com/macros/s/.../exec) ไปวางในหน้า "ข้อมูลหน่วยงาน"
+ * หมายเหตุ v2.5 (R-09): คำสั่ง list กระทบยอดกับ Supabase อัตโนมัติ (อ่าน Drive อย่างเดียว · ปิดแถวที่ลบ/ถังขยะ/นอกโฟลเดอร์ด้วย soft-delete · คืน reconciled และ outOfScopeFiles เฉพาะชื่อ)
  */
 
 function doPost(e) {
@@ -68,7 +69,7 @@ function doPost(e) {
       var icSheetIdPing = String(props.getProperty('IC_SHEET_ID') || '').trim();
       return jsonOut({
         ok: true,
-        version: '2.4',
+        version: '2.5',
         email: allowedEmail,
         rootFolder: rootOk ? rootName : '(ยังไม่ได้ตั้งค่า ROOT_FOLDER_ID)',
         supabaseLinked: !!sbCfg,
@@ -164,11 +165,23 @@ function doPost(e) {
       var filterCat = body.category && body.category !== 'all' ? cleanCat(body.category) : '';
       var limit = Math.max(10, Math.min(300, Number(body.limit) || 150));
       var items = [];
-      collectFolderFiles(parentFolder, filterCat, '', items, limit);
+      collectFolderFiles(parentFolder, filterCat, '', items, limit, wardName);
       items.sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); });
       var sbSynced2 = sbUpsertFiles(sbCfg, orgOwnerId, items);
       var listOut = { ok: true, files: items, count: items.length, supabaseSynced: sbSynced2 };
-      if (!orgOwnerId) listOut.warning = 'org_not_configured';
+      if (!orgOwnerId) {
+        listOut.warning = 'org_not_configured';
+      } else if (items.length >= limit) {
+        listOut.warning = 'list_truncated';
+      } else if (sbCfg) {
+        var recOut = reconcileWardFiles(sbCfg, orgOwnerId, parentFolder, filterCat, items);
+        if (!recOut.ok) {
+          listOut.warning = 'reconcile_fetch_failed';
+        } else {
+          listOut.reconciled = recOut.reconciled;
+          listOut.outOfScopeFiles = recOut.outOfScopeFiles;
+        }
+      }
       return jsonOut(listOut);
     }
 
@@ -427,28 +440,27 @@ function buildFileRecord(file, cat, ym, folderName, body, permKey, wardName) {
     deleted_at: null
   };
 }
-function collectFolderFiles(root, filterCat, curYm, out, limit) {
+function collectFolderFiles(root, filterCat, curYm, out, limit, wardName) {
   var catIt = root.getFolders();
   while (catIt.hasNext() && out.length < limit) {
     var catDir = catIt.next();
     var catName = catDir.getName();
     if (filterCat && catName !== filterCat) continue;
-    pushFilesInDir(catDir, catName, '', out, limit);
+    pushFilesInDir(catDir, catName, '', out, limit, wardName);
     var ymIt = catDir.getFolders();
     while (ymIt.hasNext() && out.length < limit) {
       var ymDir = ymIt.next();
-      pushFilesInDir(ymDir, catName, cleanYm(ymDir.getName()), out, limit);
+      pushFilesInDir(ymDir, catName, cleanYm(ymDir.getName()), out, limit, wardName);
     }
   }
 }
-function pushFilesInDir(dir, catName, ym, out, limit) {
+function pushFilesInDir(dir, catName, ym, out, limit, wardName) {
   var fIt = dir.getFiles();
+  var safeWard = wardName ? String(wardName).slice(0, 120) : '';
   while (fIt.hasNext() && out.length < limit) {
     var f = fIt.next();
     if (f.isTrashed()) continue;
-    var desc = f.getDescription() || '';
-    var noteM = desc.match(/หมายเหตุ:\s*(.*)$/);
-    out.push({
+    var rec = {
       drive_file_id: f.getId(),
       filename: f.getName(),
       category: catName,
@@ -457,11 +469,107 @@ function pushFilesInDir(dir, catName, ym, out, limit) {
       size_bytes: f.getSize() || 0,
       folder_name: ym ? (catName + '/' + ym) : catName,
       drive_url: f.getUrl(),
-      note: noteM ? noteM[1].trim() : '',
       updated_at: f.getLastUpdated().toISOString(),
       deleted_at: null
-    });
+    };
+    if (safeWard) rec.ward = safeWard;
+    out.push(rec);
   }
+}
+
+/* ── R-09 (v2.5): กระทบยอดแถวใน Supabase กับ Google Drive (อ่าน Drive อย่างเดียว · soft-delete เฉพาะแถวที่ไม่มี/ถังขยะ/นอกโฟลเดอร์) ── */
+function sbListActiveFiles(sb, orgOwnerId, filterCat) {
+  if (!sb || !orgOwnerId) return { ok: false, rows: [] };
+  try {
+    var q = '?select=drive_file_id,filename,category&org_owner_id=eq.' + encodeURIComponent(String(orgOwnerId))
+      + '&deleted_at=is.null&limit=1000';
+    if (filterCat) {
+      q += '&category=eq.' + encodeURIComponent(String(filterCat));
+    }
+    var res = UrlFetchApp.fetch(sb.url + '/rest/v1/ward_files' + q, {
+      method: 'get',
+      headers: {
+        apikey: sb.key,
+        Authorization: 'Bearer ' + sb.key
+      },
+      muteHttpExceptions: true
+    });
+    var code = res.getResponseCode();
+    if (code < 200 || code >= 300) return { ok: false, rows: [] };
+    var rows = JSON.parse(res.getContentText() || '[]');
+    if (!Array.isArray(rows)) return { ok: false, rows: [] };
+    return { ok: true, rows: rows };
+  } catch (e) {
+    return { ok: false, rows: [] };
+  }
+}
+function reconcileWardFiles(sb, orgOwnerId, parentFolder, filterCat, listedItems) {
+  var stats = { checked: 0, gone: 0, trashed: 0, outOfScope: 0, kept: 0, errors: 0, removed: 0 };
+  var outOfScopeFiles = [];
+  if (!sb || !orgOwnerId || !parentFolder) {
+    return { ok: false, reconciled: stats, outOfScopeFiles: outOfScopeFiles };
+  }
+  var dbRes = sbListActiveFiles(sb, orgOwnerId, filterCat);
+  if (!dbRes.ok) {
+    return { ok: false };
+  }
+  var foundMap = {};
+  for (var i = 0; i < (listedItems || []).length; i++) {
+    var it = listedItems[i];
+    if (it && it.drive_file_id) foundMap[String(it.drive_file_id)] = true;
+  }
+  var dbRows = dbRes.rows;
+  var nowIso = new Date().toISOString();
+  for (var j = 0; j < dbRows.length; j++) {
+    var row = dbRows[j];
+    var fid = row && row.drive_file_id ? String(row.drive_file_id) : '';
+    if (!fid || foundMap[fid]) continue;
+    stats.checked++;
+    var reason = '';
+    var f = null;
+    try {
+      f = DriveApp.getFileById(fid);
+    } catch (err) {
+      var msg = String(err && err.message ? err.message : err);
+      if (/not found|No item with the given ID|ไม่พบ/i.test(msg)) {
+        reason = 'gone';
+      } else {
+        stats.errors++;
+        continue;
+      }
+    }
+    if (!reason) {
+      try {
+        if (f.isTrashed()) {
+          reason = 'trashed';
+        } else if (!isFileInRoot(f, parentFolder)) {
+          reason = 'outOfScope';
+        } else {
+          stats.kept++;
+          continue;
+        }
+      } catch (chkErr) {
+        stats.errors++;
+        continue;
+      }
+    }
+    if (reason === 'gone') stats.gone++;
+    else if (reason === 'trashed') stats.trashed++;
+    else if (reason === 'outOfScope') {
+      stats.outOfScope++;
+      if (outOfScopeFiles.length < 50) {
+        var oosName = String((row && row.filename) || (f && f.getName ? f.getName() : '') || '');
+        outOfScopeFiles.push({ name: oosName });
+      }
+    }
+    var patched = sbPatchFile(sb, orgOwnerId, fid, {
+      deleted_at: nowIso,
+      updated_by: 'drive-sync',
+      updated_at: nowIso
+    });
+    if (patched) stats.removed++;
+  }
+  return { ok: true, reconciled: stats, outOfScopeFiles: outOfScopeFiles };
 }
 
 /* ── Apps Script ⇄ Supabase Direct Sync (REST API) ── */
