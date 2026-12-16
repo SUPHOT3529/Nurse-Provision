@@ -1,0 +1,197 @@
+[
+  {
+    "fn": "kpiDzSelHTML",
+    "expr": "off.map(([z]) => o(z.id, kpiNmS(z.name), 0)).join('')",
+    "reason": "A1 o() L11884: <option value=\"${mEsc(id)}\">${mEsc(t)}</option>"
+  },
+  {
+    "fn": "kpiDzSelHTML",
+    "expr": "on.map(([z, n]) => o(z.id, kpiNmS(z.name), n)).join('')",
+    "reason": "A1 o() L11884: <option value=\"${mEsc(id)}\">${mEsc(t)}</option>"
+  },
+  {
+    "fn": "kpiDzSelHTML",
+    "expr": "KPI_COND_CATALOG.filter(c => c.navType === 'plan').map(c => o(c.id, c.ic + ' ' + c.title, null)).join('')",
+    "reason": "A1 o() L11884: <option value=\"${mEsc(id)}\">${mEsc(t)}</option> (KPI_COND_CATALOG)"
+  },
+  {
+    "fn": "kpiDzBuildSumPdfPages",
+    "expr": "cellHtml(rw.title)",
+    "reason": "A1 cellHtml() L12326: String(v).split(\"\\n\").map(l => mEsc(l)).join(\"<br>\")"
+  },
+  {
+    "fn": "kpiPcFormHTML",
+    "expr": "[['', '– เลือก –'], ['cancer', 'มะเร็ง (Cancer)'], ['chf', 'หัวใจล้มเหลว (CHF)'], ['stroke', 'หลอดเลือดสมอง (Stroke)'], ['esrd', 'ไตวายเรื้อรัง (ESRD)'], ['copd', 'ถุงลมโป่งพอง (COPD)'], ['hepatic', 'ตับแข็ง / ตับวาย'], ['aids', 'AIDS / HIV'], ['child', 'ผู้ป่วยเด็ก'], ['trauma', 'Trauma / บาดเจ็บ'], ['other', 'อื่นๆ']].map(([v, t]) => op(v, c.dx, t)).join('')",
+    "reason": "A1 op() L12880: <option value=\"${mEsc(v)}\">${mEsc(t || v || \"–\")}</option>"
+  },
+  {
+    "fn": "kpiGvSel",
+    "expr": "off.map(([z]) => o(z.id, kpiNmS(z.name), 0)).join('')",
+    "reason": "A1 o() L14907: <option value=\"${mEsc(id)}\">${mEsc(t)}</option>"
+  },
+  {
+    "fn": "kpiGvSel",
+    "expr": "on.map(([z, n]) => o(z.id, kpiNmS(z.name), n)).join('')",
+    "reason": "A1 o() L14907: <option value=\"${mEsc(id)}\">${mEsc(t)}</option>"
+  },
+  {
+    "fn": "kpiGvSel",
+    "expr": "KPI_COND_CATALOG.filter(c => c.navType === 'plan').map(c => o(c.id, c.ic + ' ' + c.title, null)).join('')",
+    "reason": "A1 o() L14907: <option value=\"${mEsc(id)}\">${mEsc(t)}</option> (KPI_COND_CATALOG)"
+  },
+  {
+    "fn": "kpiSumAllHTML",
+    "expr": "kpiHBarHTML(D.mr.cats.slice(0, 6).map(x => ({ lbl: x.name, v: x.pct, txt: x.pct == null ? '–' : x.pct + '%' })), 85)",
+    "reason": "A1 kpiHBarHTML() L15235: title=\"${mEsc(r.lbl)}\">${mEsc(r.lbl)}"
+  },
+  {
+    "fn": "kpiSumAllHTML",
+    "expr": "kpiHBarHTML(D.mr.cats.slice(6, 12).map(x => ({ lbl: x.name, v: x.pct, txt: x.pct == null ? '–' : x.pct + '%' })), 85)",
+    "reason": "A1 kpiHBarHTML() L15235: title=\"${mEsc(r.lbl)}\">${mEsc(r.lbl)}"
+  },
+  {
+    "fn": "kpiDzPick",
+    "expr": "on.map(z => kpiDzChip('id:' + z.id, z.name)).join('')",
+    "reason": "A1 kpiDzChip() L16212: data-v=\"${mEsc(v)}\">${mEsc(t)}"
+  },
+  {
+    "fn": "kpiEdit",
+    "expr": "op('', (kpiHp(r).dc && kpiHp(r).dc.reason) || '', '– ยังไม่จำหน่าย / เลือกเหตุผล –')",
+    "reason": "A1 op() L16257: <option value=\"${mEsc(v)}\">${mEsc(t ?? v)}</option>"
+  },
+  {
+    "fn": "kpiEdit",
+    "expr": "KPI_DC_REASONS.map(x => op(x, (kpiHp(r).dc && kpiHp(r).dc.reason) || '')).join('')",
+    "reason": "A1 op() L16257: <option value=\"${mEsc(v)}\">${mEsc(t ?? v)}</option> (KPI_DC_REASONS)"
+  },
+  {
+    "fn": "kpiEdit",
+    "expr": "nurses.map(n => op(n.id, r.nurse_id, (n.staffCode ? n.staffCode + ' · ' : '') + n.name)).join('')",
+    "reason": "A1 op() L16257: <option value=\"${mEsc(v)}\">${mEsc(t ?? v)}</option>"
+  },
+  {
+    "fn": "kpiExportStemiDocx",
+    "expr": "tcXml(rw.title, { w: W1, jc: 'left' })",
+    "reason": "A3 tcXml() L16674 -> pXml() L16663: <w:t xml:space=\"preserve\">${xe(line)}</w:t>"
+  },
+  {
+    "fn": "kpiDocMrHTML",
+    "expr": "kpiDocAuditorOpts(rec.auditBy || (currentLocalUser && currentLocalUser.name) || '')",
+    "reason": "A1 kpiDocAuditorOpts() L17428: <option value=\"${mEsc(nm)}\">${mEsc(nm)}</option>"
+  },
+  {
+    "fn": "kpiDocFilePillHTML",
+    "expr": "mk('prev', KPI_DOC_ICONS.eye, `ดูตัวอย่าง ${cfg.name}`, cfg.kPrev, cfg.extra)",
+    "reason": "A1 mk() L18458: title=\"${mEsc(ttl)}\" aria-label=\"${mEsc(ttl)}\""
+  },
+  {
+    "fn": "kpiDocFilePillHTML",
+    "expr": "mk('pdf', KPI_DOC_ICONS.pdf, `PDF / พิมพ์: ${cfg.name}`, cfg.kPdf, cfg.extra)",
+    "reason": "A1 mk() L18458: title=\"${mEsc(ttl)}\" aria-label=\"${mEsc(ttl)}\""
+  },
+  {
+    "fn": "kpiDocRiskFileAction",
+    "expr": "wTc(it.title + (it.events ? '\\n' + it.events : ''), '', false, 'left')",
+    "reason": "A3 wTc() L19967 -> wP() L19966: <w:t xml:space=\"preserve\">${xe(txt)}</w:t>"
+  },
+  {
+    "fn": "renderLeavePalette",
+    "expr": "SHIFT_TYPES[t].name",
+    "reason": "A2 SHIFT_TYPES L21162: ค่าคงที่ตารางประเภทเวรในโค้ด"
+  },
+  {
+    "fn": "renderOrgPage",
+    "expr": "(() => { const cur = O.wxProv === 'lcb' ? 'ชลบุรี' : (O.wxProv || (/แหลมฉบัง/.test(String(O.hospital || '')) ? 'ชลบุรี' : '')); return `<option value=\"\"${cur ? '' : ' selected'}>— เลือก —</option>` + WX_PROV.map(p => `<option value=\"${q(p.n)}\"${cur === p.n ? ' selected' : ''}>${q(p.n)}</option>`).join(''); })()",
+    "reason": "A2 WX_PROV L27112: ค่าคงที่จังหวัด และทุก option ผ่าน q(p.n) (O.wxProv/hospital ใช้เทียบ selected เท่านั้น)"
+  },
+  {
+    "fn": "box",
+    "expr": "inp('sg-' + k + '-name', sg[k].name, 'ชื่อ-สกุล (ไม่ต้องใส่วงเล็บ)')",
+    "reason": "A1 inp() L28577: value=\"${escHtml(v || '')}\""
+  },
+  {
+    "fn": "accDetailHTML",
+    "expr": "roleOpts(deriveDefaultRole(n.position))",
+    "reason": "A1 roleOpts() L29326: อ่านเฉพาะคีย์คงที่จาก ROLE_LABELS (n.position ใช้คำนวณ default role เท่านั้น)"
+  },
+  {
+    "fn": "unitEdit",
+    "expr": "f('name', 'ชื่อหน่วยงาน', u && u.name, 'text', 'พิมพ์ชื่อหน่วยงาน')",
+    "reason": "A1 f() L30344: value=\"${q(v)}\" placeholder=\"${q(ph || '')}\""
+  },
+  {
+    "fn": "gdVaultRowsHTML",
+    "expr": "list.map(r => { const nm = String(r.filename || ''); const isPdf = /\\.pdf$/i.test(nm) || /pdf/i.test(r.mime_type || ''); const isXls = /\\.xlsx?$/i.test(nm) || /spreadsheet|excel/i.test(r.mime_type || ''); const ext = isPdf ? '<span class=\"vf-ext pdf\">PDF</span>' : isXls ? '<span class=\"vf-ext xls\">XLSX</span>' : '<span class=\"vf-ext\">FILE</span>'; return `<tr> <td><div class=\"vf-fn\">${ext}<div class=\"vf-fn-t\"><b>${mEsc(nm)}</b>${r.note || r.uploaded_by ? `<small>${mEsc([r.note, r.uploaded_by ? 'โดย ' + r.uploaded_by : ''].filter(Boolean).join(' · '))}</small>` : ''}</div></div></td> <td><span class=\"vf-tag\">${mEsc(r.category || 'เอกสารทั่วไป')}</span></td> <td style=\"white-space:nowrap\">${mEsc(r.period_ym || '—')}</td> <td style=\"white-space:nowrap\">${gdFmtSize(r.size_bytes)}</td> <td style=\"white-space:nowrap\">${gdFmtDate(r.updated_at)}</td> <td style=\"text-align:right\"><span class=\"vf-acts\"><button type=\"button\" class=\"vf-btn\" data-vf=\"open\" data-id=\"${mEsc(r.drive_file_id)}\">📤 ดึง</button>${can ? `<button type=\"button\" class=\"vf-btn ed\" data-vf=\"edit\" data-id=\"${mEsc(r.drive_file_id)}\">✏️ แก้ไข</button><button type=\"button\" class=\"vf-btn rm\" data-vf=\"del\" data-id=\"${mEsc(r.drive_file_id)}\">🗑️</button>` : ''}</span></td> </tr>`; }).join('')",
+    "reason": "A1 gdVaultRowsHTML L30869: nm และทุกฟิลด์ในแถวผ่าน mEsc(nm) ภายใน template"
+  },
+  {
+    "fn": "pp",
+    "expr": "nm(r.rcv_name, r.rcv_nid)",
+    "reason": "A1 nm() L33212: mEsc(mShortName(n || ''))"
+  },
+  {
+    "fn": "pp",
+    "expr": "nm(r.req_name, r.req_nid)",
+    "reason": "A1 nm() L33212: mEsc(mShortName(n || ''))"
+  },
+  {
+    "fn": "swxHeadView",
+    "expr": "card('b', 'ผู้รับแลกเวร', r.rcv_nid, r.rcv_pos)",
+    "reason": "A1 card() L33470: mEsc(nmOf(id)) และ mEsc(pos)"
+  },
+  {
+    "fn": "swxHeadView",
+    "expr": "card('a', r.kind === 'head' ? 'ผู้ถูกเปลี่ยนเวร' : self ? 'ผู้ขอ (สลับเวรของตัวเอง)' : 'ผู้ขอแลกเวร', r.req_nid, r.req_pos)",
+    "reason": "A1 card() L33470: mEsc(nmOf(id)) และ mEsc(pos)"
+  },
+  {
+    "fn": "swPickDay",
+    "expr": "swxGrid(m, [{ nm: mShortName(A.name), k: 'a', from: myF, to: { [d]: o.cd, [x]: o.cx } }], [d, x])",
+    "reason": "A1 swxGrid() L33703: mEsc(swxFn(r.nm))"
+  },
+  {
+    "fn": "desc",
+    "expr": "swxGrid(m, [{ nm: mShortName(A.name), k: 'a', from: q => swCode(yBE, m, me, q), to: af.A }, { nm: mShortName(B.name), k: 'b', from: q => swCode(yBE, m, rcv, q), to: af.B }], [d, x])",
+    "reason": "A1 swxGrid() L33703: mEsc(swxFn(r.nm))"
+  },
+  {
+    "fn": "swFormTable",
+    "expr": "ca.map(c => { const n = state.nurses.find(x => x.id === c.nid), full = (n ? n.name : (c.nid === r.req_nid ? r.req_name : r.rcv_name)) || ''; return `<tr class=\"${c.nid === r.req_nid ? 'a' : 'b'}\"><td>${swFmtDate(c.iso)}</td><td class=\"l\" title=\"${mEsc(full)}\">${mEsc(mShortName(full))}</td><td>${swWord(c.from || 'X')}</td><td><b>${swWord(c.to || 'X')}</b></td></tr>`; }).join('')",
+    "reason": "A1 swFormTable L33918: full ผ่าน mEsc(full) และ mEsc(mShortName(full)) ภายใน template"
+  },
+  {
+    "fn": "swFormTable",
+    "expr": "row(r.kind === 'head' ? 'ผู้ถูกเปลี่ยนเวร' : swIsSelf(r) ? 'ผู้ขอ (สลับเวรของตัวเอง)' : 'ผู้ขอแลกเวร', r.req_name, r.req_pos, swAF(r), r.req_date, swReqTo(r), swToDateA(r))",
+    "reason": "A1 row() L33919: mEsc(name || '') และ mEsc(pos || '')"
+  },
+  {
+    "fn": "swFormTable",
+    "expr": "swRcvOn(r) ? row('ผู้รับแลกเวร', r.rcv_name, r.rcv_pos, swBF(r), r.rcv_date, swRcvTo(r), swToDateB(r)) : ''",
+    "reason": "A1 row() L33919: mEsc(name || '') และ mEsc(pos || '')"
+  },
+  {
+    "fn": "swConfirmRequest",
+    "expr": "selfSw ? swxPair(A, `${d} ${moC} ⇄ ${dB} ${moC}`, null, null, 'สลับเวรของตัวเอง') : (() => { const xx = swAfter(yBE, m, me, rcvNid, d, dB, part); // build .530 return swxPair(A, `${d} ${moC} · ${mEsc(swCode(yBE, m, me, d) || 'X')}`, B, [`${dB} ${moC} · ${mEsc(swCode(yBE, m, rcvNid, dB) || 'X')}`, `รหัส ${mEsc(B.staffCode || '-')} · ${mEsc(swPosOf(B) || '-')}`]) + `<div class=\"swx-ot\" style=\"margin-top:8px\">${pmo && pmo.full ? '⇆ แลกทั้งช่อง' : `${a ? 'ให้ ' + swWord(a) : 'รับเวรเพื่อน'} · ${b ? 'รับ ' + swWord(b) : 'เพื่อนขึ้นแทน'}`}</div>` + swxGrid(m, [{ nm: mShortName(A.name), k: 'a', from: q => swCode(yBE, m, me, q), to: xx.A }, { nm: mShortName(B.name), k: 'b', from: q => swCode(yBE, m, rcvNid, q), to: xx.B }], [d, dB]); })()",
+    "reason": "A1 swxGrid() L33703: mEsc(swxFn(r.nm)) และ swxPair() L33695: mEsc(code)/mEsc(first)"
+  },
+  {
+    "fn": "swHeadEdit",
+    "expr": "swxHeadView(r, { cells, err: off.length ? 'เวรในตาราง 2 ตอนนี้ไม่ตรงกับที่อนุมัติไว้: ' + off.map(c => { const n = state.nurses.find(x => x.id === c.nid); return `${mShortName(n ? n.name : '')} ${swFmtDate(c.iso)} = ${swWord(now(c))}`; }).join(' · ') : '' })",
+    "reason": "A1 swxHeadView() L33483: ${mEsc(adj.err)}"
+  },
+  {
+    "fn": "swHlHTML",
+    "expr": "swHeadNoteHTML(H.note)",
+    "reason": "A1 swHeadNoteHTML() L34149: value=\"${mEsc(val || '')}\""
+  },
+  {
+    "fn": "amAttHtml",
+    "expr": "amFico(a.name, a.type)",
+    "reason": "A2 amFico() L38684: คืนเฉพาะอิโมจิคงที่ตามนามสกุลไฟล์ (ไม่คืนค่า a.name)"
+  },
+  {
+    "fn": "amMailPaint",
+    "expr": "amFico(f.name, f.mime)",
+    "reason": "A2 amFico() L38684: คืนเฉพาะอิโมจิคงที่ตามนามสกุลไฟล์ (ไม่คืนค่า f.name)"
+  }
+]

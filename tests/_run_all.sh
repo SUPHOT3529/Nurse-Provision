@@ -236,4 +236,31 @@ echo "$OUT"
 echo "$OUT" | grep -q "ALL A-11 EDGE CASES PASSED" || { echo "FAIL: test_a11_edge.js (missing PASS line)" >&2; exit 1; }
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [9/9] WO-2 XSS static gate + A-10 CSP stale 0 + no superadmin (Hospital/index.html) ==="
+require_file "${REF_TEST_DIR}/xss_gate.js"
+require_file "${REF_TEST_DIR}/xss_allowlist.json"
+node --check "${REF_TEST_DIR}/xss_gate.js"
+XSS_DEPS="${ROOT_DIR}/.xss_deps"
+npm install --silent --no-save --no-package-lock --no-audit --no-fund --prefix "${XSS_DEPS}" acorn@8.19.2 acorn-walk@8.3.5
+OUT=$(NODE_PATH="${XSS_DEPS}/node_modules" node "${REF_TEST_DIR}/xss_gate.js" "${HOSPITAL_HTML}" "${REF_TEST_DIR}/xss_allowlist.json" 2>&1) || { echo "$OUT"; echo "FAIL: xss_gate.js" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "^XSS_GATE OK " || { echo "FAIL: xss_gate.js (missing OK line)" >&2; exit 1; }
+python3 - "${HOSPITAL_HTML}" << 'PYEOF'
+import sys, re, hashlib, base64
+html = open(sys.argv[1], encoding="utf-8").read()
+csp = re.search(r'<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"', html).group(1)
+hs = re.findall(r"'sha256-([^']+)'", csp)
+act = [base64.b64encode(hashlib.sha256(m.group(1).encode("utf-8")).digest()).decode("ascii") for m in re.finditer(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, re.S | re.I)]
+missing = [h for h in act if h not in hs]
+stale = [h for h in hs if h not in act]
+print(f"A-10 CSP: inline_scripts={len(act)} missing={len(missing)} stale={len(stale)}")
+if missing or stale:
+    sys.exit(f"FAIL A-10 CSP missing={missing} stale={stale}")
+n = html.count("'superadmin'")
+print(f"A-11 web: 'superadmin' literals={n}")
+if n:
+    sys.exit("FAIL A-11 web: 'superadmin' still present")
+PYEOF
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 SUITES COMPLETED SUCCESSFULLY"
