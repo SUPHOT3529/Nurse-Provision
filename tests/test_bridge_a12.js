@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Unit & Negative Bug-Catching Test Suite for gdrive_bridge.gs v2.4 — A-12 Server-Side Scope Lock
+ * Unit & Negative Bug-Catching Test Suite for gdrive_bridge.gs v2.5 — A-12 Server-Side Scope Lock
  * All IDs, emails, tokens, and URLs below are strictly synthetic test fixtures (no real secrets).
  *
  * Cases:
@@ -12,7 +12,7 @@
  *  T6: ORG_OWNER_ID empty -> upload succeeds with warning:'org_not_configured' & UrlFetchApp.fetch not called
  *  T7: sheet_sync_ic sending fake sheetId/sheetUrl + fake ward -> openById uses IC_SHEET_ID & matches WARD_NAME row
  *  T8: IC_SHEET_ID (or WARD_NAME) empty -> sheet_sync_ic returns ok:false
- *  T9: ping -> version:'2.4', config:{root,org,icSheet}, no real IDs leaked (and bad token leaks no email)
+ *  T9: ping -> version:'2.5', config:{root,org,icSheet}, no real IDs leaked (and bad token leaks no email)
  *  T10 (--negative / GDRIVE_BRIDGE_GS_OLD): run T1-T8 against v2.3 -> MUST fail >= 6 cases
  */
 const fs = require('fs');
@@ -442,7 +442,7 @@ function runT9(gsCode) {
   const env = buildHarness(gsCode);
   const res = env.post({ token: VALID_TOKEN, email: MOCK_EMAIL, action: 'ping' });
   assert.strictEqual(res.ok, true);
-  assert.strictEqual(res.version, '2.4', `expected version 2.4, got ${res.version}`);
+  assert.strictEqual(res.version, '2.5', `expected version 2.5, got ${res.version}`);
   assert.deepStrictEqual(res.config, { root: true, org: true, icSheet: true });
   const raw = JSON.stringify(res);
   assert(!raw.includes(MOCK_ROOT_ID), 'ping must not leak ROOT_FOLDER_ID');
@@ -508,7 +508,7 @@ function main() {
   }
   runT9(gsCode);
   passed++;
-  console.log(`PASS [${String(passed).padStart(2, '0')}] T9: ping -> version:2.4, config:{root,org,icSheet}, no IDs leaked`);
+  console.log(`PASS [${String(passed).padStart(2, '0')}] T9: ping -> version:2.5, config:{root,org,icSheet}, no IDs leaked`);
 
   if (process.env.GDRIVE_BRIDGE_GS_OLD) {
     runNegativeT10(process.env.GDRIVE_BRIDGE_GS_OLD);
