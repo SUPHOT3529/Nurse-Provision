@@ -1,5 +1,5 @@
 // ============================================================================
-// Supabase Edge Function: admin-reset-password  (v4.5 — Phase 2 F-6 Rollback Fix)
+// Supabase Edge Function: admin-reset-password  (v4.6 — Phase 2 A-11 Active Rule)
 // ============================================================================
 // ฟังก์ชันนี้รันบนเซิร์ฟเวอร์ของ Supabase ด้วยสิทธิ์ service_role (ห้ามฝัง key นี้ในหน้าเว็บเด็ดขาด)
 // ใช้ทำ 3 อย่างที่ฝั่งหน้าเว็บ (anon key) ทำเองไม่ได้:
@@ -8,7 +8,7 @@
 //   action = "reset"  : ตั้งรหัสผ่านใหม่ให้บัญชีอื่นในองค์กรเดียวกัน (ค่าเริ่มต้นถ้าไม่ระบุ action)
 //   action = "delete" : ยกเลิกบัญชีถาวรเฉพาะในองค์กรเดียวกัน — ลบจาก Auth + โปรไฟล์ + สารบบชื่อผู้ใช้
 //
-// ความปลอดภัย (v4.0 → v4.5 · Verify JWT = ปิด):
+// ความปลอดภัย (v4.0 → v4.6 · Verify JWT = ปิด):
 //   1. CORS จำกัดเฉพาะ Origin ที่อนุญาต (ค่าเริ่มต้น https://suphot3529.github.io หรือ env ALLOWED_ORIGIN)
 //   2. ไม่มีแถวโปรไฟล์ใน app_users → ตอบ 403 เสมอ ยกเว้นกรณีบูตแอดมินคนแรกที่ยืนยันได้จริง
 //      (app_users ของ org นั้นยังว่าง = 0 แถว + username_directory ของอีเมลผู้เรียกไม่ติดองค์กรอื่น
@@ -24,6 +24,7 @@
 //      (ทั้ง reset และ repair ที่มีแถว app_users) พร้อมอ่านค่า pw_must_change เดิมไว้ก่อน และ rollback ทั้ง
 //      pw_admin_set = false และ pw_must_change = ค่าเดิม หาก updateUserById ล้มเหลว (F6-3)
 //      และตั้ง pw_must_change = true เสมอเมื่อสร้างหรือซ่อมบัญชีใหม่สำเร็จ
+//   8. v4.6 (A-11): ผู้เรียกต้องมี app_users.active = true เท่านั้น (false / null / ไม่มีค่า = ปฏิเสธ 403)
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -118,7 +119,7 @@ export function createHandler(deps?: {
         orgOwnerId = caller.id;
         callerRole = "admin";
       } else {
-        if (callerProfile.active === false) {
+        if (callerProfile.active !== true) {
           return json({ error: "forbidden: caller account is inactive" }, 403);
         }
         orgOwnerId = callerProfile.org_owner_id;
