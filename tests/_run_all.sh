@@ -164,4 +164,14 @@ require_file "${REF_TEST_DIR}/test_protected_blocks.sh"
 bash -n "${REF_TEST_DIR}/test_protected_blocks.sh"
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [7/7] A-08 Rate-limit real client IP (cf-connecting-ip) + anon global cap ==="
+run_sql "${SQL_DIR}/part1_rl_ip_2569-12.sql"
+run_sql "${SQL_DIR}/part1_rl_ip_2569-12.sql"
+require_file "${REF_TEST_DIR}/test_a08_rl_ip.sql"
+echo "--- psql: ${REF_TEST_DIR}/test_a08_rl_ip.sql ---"
+OUT=$(psql -v ON_ERROR_STOP=1 "${DATABASE_URL}" -f "${REF_TEST_DIR}/test_a08_rl_ip.sql" 2>&1) || { echo "$OUT"; echo "FAIL: test_a08_rl_ip.sql" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL A-08 CASES PASSED" || { echo "FAIL: test_a08_rl_ip.sql (missing PASS line)" >&2; exit 1; }
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 SUITES COMPLETED SUCCESSFULLY"
