@@ -1,5 +1,5 @@
 // ============================================================================
-// Supabase Edge Function: admin-reset-password  (v4.3 — Phase 1 Security Hardening)
+// Supabase Edge Function: admin-reset-password  (v4.4 — Phase 2 F-5 Password Policy)
 // ============================================================================
 // ฟังก์ชันนี้รันบนเซิร์ฟเวอร์ของ Supabase ด้วยสิทธิ์ service_role (ห้ามฝัง key นี้ในหน้าเว็บเด็ดขาด)
 // ใช้ทำ 3 อย่างที่ฝั่งหน้าเว็บ (anon key) ทำเองไม่ได้:
@@ -8,7 +8,7 @@
 //   action = "reset"  : ตั้งรหัสผ่านใหม่ให้บัญชีอื่นในองค์กรเดียวกัน (ค่าเริ่มต้นถ้าไม่ระบุ action)
 //   action = "delete" : ยกเลิกบัญชีถาวรเฉพาะในองค์กรเดียวกัน — ลบจาก Auth + โปรไฟล์ + สารบบชื่อผู้ใช้
 //
-// ความปลอดภัย (v4.0 → v4.3):
+// ความปลอดภัย (v4.0 → v4.4 · Verify JWT = ปิด):
 //   1. CORS จำกัดเฉพาะ Origin ที่อนุญาต (ค่าเริ่มต้น https://suphot3529.github.io หรือ env ALLOWED_ORIGIN)
 //   2. ไม่มีแถวโปรไฟล์ใน app_users → ตอบ 403 เสมอ ยกเว้นกรณีบูตแอดมินคนแรกที่ยืนยันได้จริง
 //      (app_users ของ org นั้นยังว่าง = 0 แถว + username_directory ของอีเมลผู้เรียกไม่ติดองค์กรอื่น
@@ -20,6 +20,9 @@
 //      และปฏิเสธการจัดการบัญชีตัวเอง (caller.id), admin คนอื่น, หรือเจ้าของ org (org_owner_id) เสมอ
 //   6. v4.3 (A-02a / A-03): ห้ามเขียนทับ username_directory ที่เป็นของบัญชีอื่นใน org เดียวกัน (409)
 //      และห้าม repair บัญชี Auth ที่ไม่มีแถวผูกใน app_users หรือ username_directory ของ org ตัวเอง (409)
+//   7. v4.4 (F-5 Password Policy): ตั้ง pw_admin_set = true และ pw_must_change = true ก่อนเรียก updateUserById
+//      (ทั้ง reset และ repair ที่มีแถว app_users) พร้อม rollback pw_admin_set = false หาก updateUserById ล้มเหลว
+//      และตั้ง pw_must_change = true เสมอเมื่อสร้างหรือซ่อมบัญชีใหม่
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -227,14 +230,33 @@ export function createHandler(deps?: {
           if (!hasOrgAppUser && !hasOrgEmailDir) {
             return json({ error: "username_taken", detail: "email belongs to an unlinked account" }, 409);
           }
+          // F-5 (v4.4): ตั้ง pw_admin_set = true, pw_must_change = true ก่อนเรียก updateUserById
+          if (hasOrgAppUser) {
+            const { error: flagErr } = await admin
+              .from("app_users")
+              .update({ pw_admin_set: true, pw_must_change: true })
+              .eq("id", userId)
+              .eq("org_owner_id", orgOwnerId);
+            if (flagErr) return json({ error: "password policy flag update failed: " + flagErr.message }, 500);
+          }
           const { error: updErr } = await admin.auth.admin.updateUserById(userId, { password, email_confirm: true });
-          if (updErr) return json({ error: "update existing user failed: " + updErr.message }, 400);
+          if (updErr) {
+            if (hasOrgAppUser) {
+              await admin
+                .from("app_users")
+                .update({ pw_admin_set: false })
+                .eq("id", userId)
+                .eq("org_owner_id", orgOwnerId);
+            }
+            return json({ error: "update existing user failed: " + updErr.message }, 400);
+          }
         }
 
-        // ผูกเข้าองค์กร (เฉพาะ orgOwnerId ของผู้เรียกเท่านั้น)
+        // ผูกเข้าองค์กร (เฉพาะ orgOwnerId ของผู้เรียกเท่านั้น) + บังคับเปลี่ยนรหัสครั้งแรก (F-5)
         const { error: auErr } = await admin.from("app_users").upsert({
           id: userId, org_owner_id: orgOwnerId, username, role,
           nurse_id: nurseId, display_name: displayName, active: true,
+          pw_must_change: true, pw_admin_set: false,
         });
         if (auErr) return json({ error: "app_users write failed: " + auErr.message }, 500);
 
@@ -311,10 +333,25 @@ export function createHandler(deps?: {
       if (!canManage(callerRole, targetProfile.role)) {
         return json({ error: "forbidden: insufficient role" }, 403);
       }
+      // F-5 (v4.4): ตั้ง pw_admin_set = true, pw_must_change = true ก่อนเรียก updateUserById
+      const { error: flagErr } = await admin
+        .from("app_users")
+        .update({ pw_admin_set: true, pw_must_change: true })
+        .eq("id", targetUserId)
+        .eq("org_owner_id", orgOwnerId);
+      if (flagErr) return json({ error: "password policy flag update failed: " + flagErr.message }, 500);
+
       const { error: updateErr } = await admin.auth.admin.updateUserById(targetUserId, {
         password: newPassword, email_confirm: true,
       });
-      if (updateErr) return json({ error: updateErr.message }, 400);
+      if (updateErr) {
+        await admin
+          .from("app_users")
+          .update({ pw_admin_set: false })
+          .eq("id", targetUserId)
+          .eq("org_owner_id", orgOwnerId);
+        return json({ error: updateErr.message }, 400);
+      }
       return json({ ok: true });
     } catch (e) {
       return json({ error: String((e as Error)?.message || e) }, 500);
