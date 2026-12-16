@@ -230,6 +230,30 @@ jobs:
             echo "PASS [Negative/A-06]: caught head reading backup password on pre-A-06 functions (A06_FAIL T2)"
           } 2>&1 | tee -a audit_linux.log
 
+      - name: Negative bug-catching test (A-08 rate-limit against Reference/rl_hit_before_a08.sql)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] A-08 MUST FAIL against Reference/rl_hit_before_a08.sql ==="
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f Reference/rl_hit_before_a08.sql
+            set +e
+            OUT=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/test_a08_rl_ip.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: A-08 negative test unexpectedly PASSED on pre-A-08 rl_hit!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "A08_FAIL T1"; then
+              echo "FAIL: A-08 negative test failed for an UNEXPECTED reason (missing A08_FAIL T1)"
+              exit 1
+            fi
+            echo "PASS [Negative/A-08]: caught spoofed x-forwarded-for bypass on pre-A-08 rl_hit (A08_FAIL T1)"
+          } 2>&1 | tee -a audit_linux.log
       - name: Enforce zero-SKIP gate on audit_linux.log
         run: |
           if grep -E '\bSKIP\b' audit_linux.log; then
