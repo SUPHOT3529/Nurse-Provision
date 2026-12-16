@@ -1,6 +1,6 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * Google Apps Script Bridge v2.3 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร
+ * Google Apps Script Bridge v2.4 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
  * รองรับครบ 4 คำสั่ง: เก็บ (upload) · ดึง (list/download) · แก้ไข (update) · ลบ (delete)
  * สำหรับทุกไฟล์ในระบบ: ตารางเวร · ตารางโอที · แลกเวร · Request Day · KPI · เวชระเบียน/IC
  * ═══════════════════════════════════════════════════════════════════════════
@@ -10,8 +10,11 @@
  * 3. ไปที่เมนู Project Settings (⚙️) → Script Properties → Add script property:
  *    - ALLOWED_EMAIL        = อีเมล Google Drive ของหัวหน้าหอผู้ป่วย
  *    - SECRET_TOKEN         = รหัสลับเชื่อมต่อ (≥ 32 ตัวอักษร — ตรงกับในหน้า "ข้อมูลหน่วยงาน")
+ *    - ROOT_FOLDER_ID       = (บังคับ) รหัสโฟลเดอร์หลักใน Google Drive (ล็อกขอบเขตฝั่งเซิร์ฟเวอร์ — ไม่อ่านจากเว็บ)
+ *    - ORG_OWNER_ID         = (แนะนำ) UUID เจ้าขององค์กรใน Supabase สำหรับซิงก์ ward_files และสิทธิ์ KPI (ไม่อ่านจากเว็บ)
+ *    - IC_SHEET_ID          = (สำหรับซิงก์ IC) รหัสไฟล์ Google Sheets ส่วนกลาง (ไม่อ่านจากเว็บ)
+ *    - WARD_NAME            = (สำหรับซิงก์ IC) ชื่อหอผู้ป่วย/แผนกสำหรับจับแถวในชีต IC (ไม่อ่านจากเว็บ)
  *    - KPI_EDITORS          = (ไม่บังคับ) รายชื่ออีเมลผู้รับผิดชอบไฟล์ KPI/เวชระเบียน_IC คั่นด้วย , (สิทธิ์ Editor แบบ Private)
- *    - ROOT_FOLDER_ID       = (ไม่บังคับ) รหัสโฟลเดอร์หลักใน Google Drive
  *    - SUPABASE_URL         = (แนะนำ) URL โปรเจกต์ Supabase เช่น https://xxxx.supabase.co
  *    - SUPABASE_SERVICE_KEY = (แนะนำ) Service Role Key ของ Supabase (เก็บเฉพาะที่นี่ ห้ามวางในหน้าเว็บ)
  * 4. (แนะนำ) กด Services (+) ด้านซ้าย → เพิ่ม "Drive API" (v3) เพื่อล็อกห้ามผู้ดูดาวน์โหลด/คัดลอก
@@ -36,31 +39,62 @@ function doPost(e) {
       return jsonOut({ ok: false, error: 'รหัสลับเชื่อมต่อ (Token) ไม่ถูกต้องหรือสั้นกว่า 32 ตัวอักษร' });
     }
 
+    // หมายเหตุ (A-12c): การตรวจ email เป็นเพียง sanity check ไม่ใช่ด่านความปลอดภัย (พยาบาลทุกคนได้รับ email จาก nsd_get) — ด่านความปลอดภัยหลักคือ SECRET_TOKEN ด้านบน
     var reqEmail = String(body.email || '').trim().toLowerCase();
     if (allowedEmail && reqEmail !== allowedEmail) {
       return jsonOut({ ok: false, error: 'อีเมล Google Drive ไม่ตรงกับบัญชีที่ได้รับอนุญาต' });
     }
 
     var action = String(body.action || 'upload').trim().toLowerCase();
-    var rootId = String(body.folderId || props.getProperty('ROOT_FOLDER_ID') || '').trim();
+    // A-12 (R1/R3/R4): อ่านขอบเขตจาก Script Properties ฝั่งเซิร์ฟเวอร์เท่านั้น — เพิกเฉยค่า folderId/orgOwnerId/sheetId/sheetUrl/ward จากเว็บ
+    var rootId = String(props.getProperty('ROOT_FOLDER_ID') || '').trim();
+    var orgOwnerId = String(props.getProperty('ORG_OWNER_ID') || '').trim();
+    var wardName = String(props.getProperty('WARD_NAME') || '').trim();
     var sbCfg = getSupabaseCfg(props);
 
     // ── 0) ทดสอบเชื่อมต่อ (Ping) ──
     if (action === 'ping') {
-      var rootName = 'My Drive';
-      try { if (rootId) rootName = DriveApp.getFolderById(rootId).getName(); } catch (e0) {}
+      var rootOk = false;
+      var rootName = '';
+      if (rootId) {
+        try {
+          var rfPing = DriveApp.getFolderById(rootId);
+          if (rfPing) {
+            rootName = rfPing.getName();
+            rootOk = true;
+          }
+        } catch (e0) {}
+      }
+      var icSheetIdPing = String(props.getProperty('IC_SHEET_ID') || '').trim();
       return jsonOut({
         ok: true,
-        version: '2.3',
+        version: '2.4',
         email: allowedEmail,
-        rootFolder: rootName,
+        rootFolder: rootOk ? rootName : '(ยังไม่ได้ตั้งค่า ROOT_FOLDER_ID)',
         supabaseLinked: !!sbCfg,
+        config: {
+          root: rootOk,
+          org: !!orgOwnerId,
+          icSheet: !!(icSheetIdPing && wardName)
+        },
         actions: ['upload', 'list', 'download', 'update', 'delete', 'sheet_sync_ic', 'revoke_public', 'kpi_share_sync'],
         message: sbCfg ? 'เชื่อมต่อ Google Drive + Supabase สำเร็จ' : 'เชื่อมต่อ Google Drive สำเร็จ (โหมดซิงก์ผ่านแอป)'
       });
     }
 
-    var parentFolder = rootId ? DriveApp.getFolderById(rootId) : DriveApp.getRootFolder();
+    // R1: fail-closed ทุก action ยกเว้น ping ต้องมี ROOT_FOLDER_ID ที่เปิดโฟลเดอร์ได้จริง (ห้ามใช้ DriveApp.getRootFolder())
+    if (!rootId) {
+      return jsonOut({ ok: false, error: 'ROOT_FOLDER_ID ยังไม่ได้ตั้งค่า' });
+    }
+    var parentFolder;
+    try {
+      parentFolder = DriveApp.getFolderById(rootId);
+    } catch (rootErr) {
+      return jsonOut({ ok: false, error: 'ROOT_FOLDER_ID ยังไม่ได้ตั้งค่า' });
+    }
+    if (!parentFolder) {
+      return jsonOut({ ok: false, error: 'ROOT_FOLDER_ID ยังไม่ได้ตั้งค่า' });
+    }
 
     // ── 1) เก็บ (Upload / Save) ──
     if (action === 'upload') {
@@ -95,18 +129,19 @@ function doPost(e) {
       var shareWarn = null;
       var rpcEmails = [];
       if (isKpiCat && safePermKey) {
-        var rpcRes = sbFetchKpiEditorEmails(sbCfg, body.orgOwnerId, safePermKey);
+        var rpcRes = sbFetchKpiEditorEmails(sbCfg, orgOwnerId, safePermKey);
         rpcEmails = rpcRes.emails || [];
         if (rpcRes.warning) shareWarn = rpcRes.warning;
       }
       var kpiEditors = isKpiCat ? mergeEditorEmails(propEditors, rpcEmails, allowedEmail) : [];
-      applyDlp(file, body.ward, body.by, body.note, isKpiCat, kpiEditors);
+      applyDlp(file, wardName, body.by, body.note, isKpiCat, kpiEditors);
       if (isKpiCat && safePermKey) {
         setFilePermKeyProp(file, safePermKey);
       }
 
-      var rec = buildFileRecord(file, safeCat, safeYm, targetFolder.getName(), body, safePermKey);
-      var sbSynced = sbUpsertFiles(sbCfg, body.orgOwnerId, [rec]);
+      var rec = buildFileRecord(file, safeCat, safeYm, targetFolder.getName(), body, safePermKey, wardName);
+      var sbSynced = sbUpsertFiles(sbCfg, orgOwnerId, [rec]);
+      if (!orgOwnerId && !shareWarn) shareWarn = 'org_not_configured';
       var upOut = {
         ok: true,
         fileId: rec.drive_file_id,
@@ -131,8 +166,10 @@ function doPost(e) {
       var items = [];
       collectFolderFiles(parentFolder, filterCat, '', items, limit);
       items.sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); });
-      var sbSynced2 = sbUpsertFiles(sbCfg, body.orgOwnerId, items);
-      return jsonOut({ ok: true, files: items, count: items.length, supabaseSynced: sbSynced2 });
+      var sbSynced2 = sbUpsertFiles(sbCfg, orgOwnerId, items);
+      var listOut = { ok: true, files: items, count: items.length, supabaseSynced: sbSynced2 };
+      if (!orgOwnerId) listOut.warning = 'org_not_configured';
+      return jsonOut(listOut);
     }
 
     // ── 2b) ดึงเนื้อหาไฟล์ (Download Base64 สำหรับเปิดดู/ดาวน์โหลด) ──
@@ -140,7 +177,7 @@ function doPost(e) {
       var dlId = String(body.fileId || '').trim();
       if (!dlId) return jsonOut({ ok: false, error: 'ไม่ระบุ fileId' });
       var fDl = DriveApp.getFileById(dlId);
-      if (rootId && !isFileInRoot(fDl, parentFolder)) return jsonOut({ ok: false, error: 'ไม่อนุญาตให้เข้าถึงไฟล์นอกโฟลเดอร์หน่วยงาน' });
+      if (!isFileInRoot(fDl, parentFolder)) return jsonOut({ ok: false, error: 'ไม่อนุญาตให้เข้าถึงไฟล์นอกโฟลเดอร์หน่วยงาน' });
       if (fDl.isTrashed()) return jsonOut({ ok: false, error: 'ไฟล์นี้ถูกลบไปแล้ว' });
       var bDl = fDl.getBlob();
       return jsonOut({
@@ -159,7 +196,7 @@ function doPost(e) {
       var upId = String(body.fileId || '').trim();
       if (!upId) return jsonOut({ ok: false, error: 'ไม่ระบุ fileId ที่ต้องการแก้ไข' });
       var fUp = DriveApp.getFileById(upId);
-      if (rootId && !isFileInRoot(fUp, parentFolder)) return jsonOut({ ok: false, error: 'ไม่อนุญาตให้แก้ไขไฟล์นอกโฟลเดอร์หน่วยงาน' });
+      if (!isFileInRoot(fUp, parentFolder)) return jsonOut({ ok: false, error: 'ไม่อนุญาตให้แก้ไขไฟล์นอกโฟลเดอร์หน่วยงาน' });
       if (fUp.isTrashed()) return jsonOut({ ok: false, error: 'ไม่สามารถแก้ไขไฟล์ที่อยู่ในถังขยะได้' });
 
       if (body.newName) {
@@ -172,7 +209,7 @@ function doPost(e) {
         try { fUp.moveTo(targetF); } catch (mvErr) {}
       }
       if (body.note !== undefined) {
-        fUp.setDescription(buildDesc(body.ward, body.by, body.note));
+        fUp.setDescription(buildDesc(wardName, body.by, body.note));
       }
 
       var patch = {
@@ -184,8 +221,8 @@ function doPost(e) {
         updated_by: String(body.by || '').slice(0, 80),
         updated_at: new Date().toISOString()
       };
-      var sbPatched = sbPatchFile(sbCfg, body.orgOwnerId, upId, patch);
-      return jsonOut({
+      var sbPatched = sbPatchFile(sbCfg, orgOwnerId, upId, patch);
+      var updOut = {
         ok: true,
         fileId: fUp.getId(),
         name: fUp.getName(),
@@ -194,7 +231,9 @@ function doPost(e) {
         folder: targetF.getName(),
         url: fUp.getUrl(),
         supabaseSynced: sbPatched
-      });
+      };
+      if (!orgOwnerId) updOut.warning = 'org_not_configured';
+      return jsonOut(updOut);
     }
 
     // ── 4) ลบ (Delete / Move to Trash) ──
@@ -202,20 +241,22 @@ function doPost(e) {
       var delId = String(body.fileId || '').trim();
       if (!delId) return jsonOut({ ok: false, error: 'ไม่ระบุ fileId ที่ต้องการลบ' });
       var fDel = DriveApp.getFileById(delId);
-      if (rootId && !isFileInRoot(fDel, parentFolder)) return jsonOut({ ok: false, error: 'ไม่อนุญาตให้ลบไฟล์นอกโฟลเดอร์หน่วยงาน' });
+      if (!isFileInRoot(fDel, parentFolder)) return jsonOut({ ok: false, error: 'ไม่อนุญาตให้ลบไฟล์นอกโฟลเดอร์หน่วยงาน' });
       var delName = fDel.getName();
       fDel.setTrashed(true);
-      var sbDel = sbPatchFile(sbCfg, body.orgOwnerId, delId, {
+      var sbDel = sbPatchFile(sbCfg, orgOwnerId, delId, {
         deleted_at: new Date().toISOString(),
         updated_by: String(body.by || '').slice(0, 80),
         updated_at: new Date().toISOString()
       });
-      return jsonOut({ ok: true, fileId: delId, name: delName, trashed: true, supabaseSynced: sbDel });
+      var delOut = { ok: true, fileId: delId, name: delName, trashed: true, supabaseSynced: sbDel };
+      if (!orgOwnerId) delOut.warning = 'org_not_configured';
+      return jsonOut(delOut);
     }
 
     // ── 5) สแกนและซิงก์ยอด IC / HAI ลง Google Sheets ส่วนกลางตามชื่อแผนกอัตโนมัติ ──
     if (action === 'sheet_sync_ic') {
-      return jsonOut(handleSheetSyncIc(body));
+      return jsonOut(handleSheetSyncIc(body, props));
     }
 
     // ── 6) ปิดสิทธิ์สาธารณะ (ANYONE / ANYONE_WITH_LINK) ของไฟล์เดิมในโฟลเดอร์หน่วยงานทั้งหมด (รันซ้ำได้) ──
@@ -225,7 +266,7 @@ function doPost(e) {
 
     // ── 7) ซิงก์สิทธิ์ Editor ของไฟล์ KPI ตาม permKey (เพิ่มผู้รับผิดชอบใหม่ + ถอนผู้ที่เลิกมอบหมาย) ──
     if (action === 'kpi_share_sync') {
-      return jsonOut(handleKpiShareSync(parentFolder, rootId, props, sbCfg, allowedEmail, body));
+      return jsonOut(handleKpiShareSync(parentFolder, props, sbCfg, orgOwnerId, allowedEmail, body));
     }
 
     return jsonOut({ ok: false, error: 'ไม่รองรับคำสั่ง: ' + action });
@@ -243,8 +284,9 @@ function safeEq(a, b) {
   return diff === 0;
 }
 function isFileInRoot(file, rootFolder) {
-  if (!rootFolder) return true;
+  if (!file || !rootFolder) return false;
   var rootId = rootFolder.getId();
+  if (!rootId) return false;
   var queue = [];
   var seen = {};
   var pIt = file.getParents();
@@ -354,12 +396,17 @@ function revokePublicInFolder(rootFolder) {
 function runRevokePublic() {
   var props = PropertiesService.getScriptProperties();
   var rootId = String(props.getProperty('ROOT_FOLDER_ID') || '').trim();
-  var rootFolder = rootId ? DriveApp.getFolderById(rootId) : DriveApp.getRootFolder();
+  if (!rootId) {
+    var errRes = { ok: false, error: 'ROOT_FOLDER_ID ยังไม่ได้ตั้งค่า' };
+    Logger.log('runRevokePublic: ' + JSON.stringify(errRes));
+    return errRes;
+  }
+  var rootFolder = DriveApp.getFolderById(rootId);
   var res = revokePublicInFolder(rootFolder);
   Logger.log('runRevokePublic [' + rootFolder.getName() + ']: ' + JSON.stringify(res));
   return res;
 }
-function buildFileRecord(file, cat, ym, folderName, body, permKey) {
+function buildFileRecord(file, cat, ym, folderName, body, permKey, wardName) {
   var nowIso = new Date().toISOString();
   var pk = cleanPermKey(permKey !== undefined ? permKey : (body && body.permKey));
   return {
@@ -373,7 +420,7 @@ function buildFileRecord(file, cat, ym, folderName, body, permKey) {
     folder_name: folderName || cat,
     drive_url: file.getUrl(),
     note: body && body.note ? String(body.note).slice(0, 300) : '',
-    ward: body && body.ward ? String(body.ward).slice(0, 120) : '',
+    ward: wardName ? String(wardName).slice(0, 120) : '',
     uploaded_by: body && body.by ? String(body.by).slice(0, 80) : '',
     updated_by: body && body.by ? String(body.by).slice(0, 80) : '',
     updated_at: nowIso,
@@ -537,8 +584,9 @@ function getFilePermKeyProp(file) {
   return '';
 }
 function sbFetchKpiEditorEmails(sb, orgOwnerId, permKey) {
+  if (!orgOwnerId) return { emails: [], warning: 'org_not_configured' };
   if (!sb) return { emails: [], warning: 'sb_not_configured' };
-  if (!orgOwnerId || !permKey) return { emails: [], warning: null };
+  if (!permKey) return { emails: [], warning: null };
   try {
     var res = UrlFetchApp.fetch(sb.url + '/rest/v1/rpc/kpi_doc_editor_emails_for', {
       method: 'post',
@@ -628,7 +676,7 @@ function collectDriveFilesByPermKey(rootFolder, permKey, seenIds, outFiles, maxF
     }
   }
 }
-function handleKpiShareSync(parentFolder, rootId, props, sbCfg, allowedEmail, body) {
+function handleKpiShareSync(parentFolder, props, sbCfg, orgOwnerId, allowedEmail, body) {
   var permKey = cleanPermKey(body.permKey);
   if (!permKey) {
     return { ok: false, error: 'permKey ไม่ถูกต้อง (ต้องเป็น a-z หรือ _ ความยาว 1–32 ตัวอักษร)' };
@@ -636,7 +684,7 @@ function handleKpiShareSync(parentFolder, rootId, props, sbCfg, allowedEmail, bo
   var MAX_FILES = 200;
   var normAllowed = String(allowedEmail || '').trim().toLowerCase();
   var propEditors = parseEditorEmails(props.getProperty('KPI_EDITORS'), normAllowed);
-  var rpcRes = sbFetchKpiEditorEmails(sbCfg, body.orgOwnerId, permKey);
+  var rpcRes = sbFetchKpiEditorEmails(sbCfg, orgOwnerId, permKey);
   var skipRemove = !!rpcRes.warning;
   var desired = mergeEditorEmails(propEditors, rpcRes.emails || [], normAllowed);
   var desiredMap = {};
@@ -648,14 +696,14 @@ function handleKpiShareSync(parentFolder, rootId, props, sbCfg, allowedEmail, bo
 
   var seenIds = {};
   var targetFiles = [];
-  var sbIds = sbFetchFileIdsByPermKey(sbCfg, body.orgOwnerId, permKey, MAX_FILES);
+  var sbIds = sbFetchFileIdsByPermKey(sbCfg, orgOwnerId, permKey, MAX_FILES);
   for (var si = 0; si < sbIds.length && targetFiles.length < MAX_FILES; si++) {
     var fid = sbIds[si];
     if (seenIds[fid]) continue;
     try {
       var f = DriveApp.getFileById(fid);
       if (f.isTrashed()) continue;
-      if (rootId && !isFileInRoot(f, parentFolder)) continue;
+      if (!isFileInRoot(f, parentFolder)) continue;
       seenIds[fid] = true;
       targetFiles.push(f);
     } catch (fErr) {}
@@ -724,18 +772,16 @@ function normWardKey(s) {
 function normTabKey(s) {
   return String(s || '').replace(/[\s.]+/g, '').toLowerCase();
 }
-function handleSheetSyncIc(body) {
-  var sheetUrl = String(body.sheetUrl || '').trim();
-  var ssId = String(body.sheetId || '').trim();
-  if (!ssId && sheetUrl) {
-    var m = sheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
-    if (m) ssId = m[1];
+function handleSheetSyncIc(body, props) {
+  var ssId = String((props && props.getProperty('IC_SHEET_ID')) || '').trim();
+  var ward = String((props && props.getProperty('WARD_NAME')) || '').trim();
+  if (!ssId || !ward) {
+    return { ok: false, error: 'IC_SHEET_ID/WARD_NAME ยังไม่ได้ตั้งค่า' };
   }
-  if (!ssId) return { ok: false, error: 'ลิงก์ Google Sheets ไม่ถูกต้อง' };
-
-  var ward = String(body.ward || '').trim();
   var targetKey = normWardKey(ward);
-  if (!targetKey) return { ok: false, error: 'ไม่พบชื่อแผนกของผู้ใช้งาน' };
+  if (!targetKey) {
+    return { ok: false, error: 'IC_SHEET_ID/WARD_NAME ยังไม่ได้ตั้งค่า' };
+  }
 
   var ss;
   try {
