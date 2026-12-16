@@ -1,4 +1,4 @@
-name: Phase 2 Audit CI (Linux Full + Admin CSP + macOS WebKit iPhone 13)
+name: Phase 2 Audit CI (Linux Full + Admin CSP + Bridge A-12 + macOS WebKit iPhone 13)
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   linux:
-    name: Linux Full Audit (PG16 + Node + Bridge + Admin CSP + Playwright Chromium/WebKit)
+    name: Linux Full Audit (PG16 + Node + Bridge A-12 + Admin CSP + Playwright Chromium/WebKit)
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -51,6 +51,7 @@ jobs:
         run: |
           cp -r Nurse-Provision/tests ./tests
           cp -r Nurse-Provision/AppsScript ./AppsScript
+          cp -r Nurse-Provision/Reference ./Reference
           echo "=== Hospital/index.html Fingerprint ==="
           git -C Hospital rev-parse HEAD
           sha256sum Hospital/index.html
@@ -58,6 +59,8 @@ jobs:
           echo "=== Hospital-Admin/index.html Fingerprint ==="
           git -C Hospital-Admin rev-parse HEAD
           sha256sum Hospital-Admin/index.html
+          echo "=== AppsScript/gdrive_bridge.gs Fingerprint ==="
+          sha256sum AppsScript/gdrive_bridge.gs Reference/gdrive_bridge_v2.3.gs
 
       - name: Setup Node.js 22
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -136,6 +139,15 @@ jobs:
             python3 tests/test_admin_csp.py \
               --html "$PWD/Hospital-Admin/index.html" \
               --repo-dir "$PWD/Hospital-Admin"
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Negative bug-catching test (A-12 Bridge T10 against Reference/gdrive_bridge_v2.3.gs)
+        run: |
+          set -o pipefail
+          {
+            echo ""
+            GDRIVE_BRIDGE_GS_OLD="$PWD/Reference/gdrive_bridge_v2.3.gs" \
+              node tests/test_bridge_a12.js --negative
           } 2>&1 | tee -a audit_linux.log
 
       - name: Enforce zero-SKIP gate on audit_linux.log
