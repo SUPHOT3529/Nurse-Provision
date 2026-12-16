@@ -123,7 +123,8 @@ jobs:
                 exit 1
               fi
               # ผ่านเฉพาะเมื่อล้มเหลวเพราะปุ่มถูก #forcePwOverlay บังเท่านั้น (ล้มเหลวด้วยเหตุอื่น = FAIL)
-              if ! echo "$OUT" | grep -Eq '\.swal2-(confirm|cancel) \([0-9]+,[0-9]+\) hit DIV#forcePwOverlay'; then
+              # (Auditor 16/12/69) .fpw-card = การ์ดลูกของ #forcePwOverlay · ตำแหน่งปุ่ม Swal ขยับตามเวลาโหลดฟอนต์ → บางรอบจุดกดตกบนการ์ด (ยังคือการบังโดย overlay)
+              if ! echo "$OUT" | grep -Eq '\.swal2-(confirm|cancel) \([0-9]+,[0-9]+\) hit DIV#forcePwOverlay|\.swal2-(confirm|cancel) \([0-9]+,[0-9]+\) hit DIV#\.fpw-card'; then
                 echo "FAIL: ${eng} negative test failed for an UNEXPECTED reason (not z-index occlusion)"
                 exit 1
               fi
