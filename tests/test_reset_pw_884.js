@@ -381,7 +381,7 @@ async function run() {
   const htmlPath = [
     process.env.HOSPITAL_HTML,
     path.resolve(__dirname, '../Hospital/index.html'),
-    path.resolve(__dirname, '../../work_884/Hospital/index.html'),
+    path.resolve(__dirname, '../../work_885/Hospital/index.html'),
     path.resolve(__dirname, '../../work_883/Hospital/index.html'),
     path.resolve(__dirname, '../../Hospital/index.html'),
   ].find((p) => p && fs.existsSync(p));
@@ -669,7 +669,48 @@ async function run() {
     assert.strictEqual(row.pw_admin_set, false);
   });
 
-  console.log(`\nALL ${passed} F1/A-02a/A-03/F-5 EDGE TESTS PASSED`);
+  // ---- Round .885 (F6-3 Rollback restores previous pw_must_change): 4 new cases ----
+  await test('F6-3a. reset fails when prev pw_must_change=false -> rollback pw_admin_set=false & pw_must_change=false', async () => {
+    const { call, state } = makeMockEnv({ failUpdateUserById: 'auth down' });
+    const row = state.appUsers.find((u) => u.id === 'u-nurse1');
+    row.pw_must_change = false;
+    const r = await call('u-admin2', { action: 'reset', targetUserId: 'u-nurse1', newPassword: 'TempReset!2026' });
+    assert.strictEqual(r.status, 400);
+    assert.strictEqual(row.pw_admin_set, false);
+    assert.strictEqual(row.pw_must_change, false, 'pw_must_change MUST be restored to false');
+  });
+
+  await test('F6-3b. reset fails when prev pw_must_change=true -> rollback pw_admin_set=false & pw_must_change=true', async () => {
+    const { call, state } = makeMockEnv({ failUpdateUserById: 'auth down' });
+    const row = state.appUsers.find((u) => u.id === 'u-nurse1');
+    row.pw_must_change = true;
+    const r = await call('u-admin2', { action: 'reset', targetUserId: 'u-nurse1', newPassword: 'TempReset!2026' });
+    assert.strictEqual(r.status, 400);
+    assert.strictEqual(row.pw_admin_set, false);
+    assert.strictEqual(row.pw_must_change, true, 'pw_must_change MUST remain true');
+  });
+
+  await test('F6-3c. repair fails when prev pw_must_change=false -> rollback pw_admin_set=false & pw_must_change=false', async () => {
+    const { call, state } = makeMockEnv({ failUpdateUserById: 'repair boom' });
+    const row = state.appUsers.find((u) => u.id === 'u-nurse1');
+    row.pw_must_change = false;
+    const r = await call('u-admin2', { action: 'create', username: 'nurse1', email: 'nurse1@org.local', password: 'RepairUser!2026', role: 'nurse' });
+    assert.strictEqual(r.status, 400);
+    assert.strictEqual(row.pw_admin_set, false);
+    assert.strictEqual(row.pw_must_change, false, 'pw_must_change MUST be restored to false');
+  });
+
+  await test('F6-3d. repair fails when prev pw_must_change=true -> rollback pw_admin_set=false & pw_must_change=true', async () => {
+    const { call, state } = makeMockEnv({ failUpdateUserById: 'repair boom' });
+    const row = state.appUsers.find((u) => u.id === 'u-nurse1');
+    row.pw_must_change = true;
+    const r = await call('u-admin2', { action: 'create', username: 'nurse1', email: 'nurse1@org.local', password: 'RepairUser!2026', role: 'nurse' });
+    assert.strictEqual(r.status, 400);
+    assert.strictEqual(row.pw_admin_set, false);
+    assert.strictEqual(row.pw_must_change, true, 'pw_must_change MUST remain true');
+  });
+
+  console.log(`\nALL ${passed} F1/A-02a/A-03/F-5/F6-3 EDGE TESTS PASSED`);
 }
 
 run();

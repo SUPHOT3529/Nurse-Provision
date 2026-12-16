@@ -17,6 +17,7 @@ const htmlPath = [
 ].find((p) => p && fs.existsSync(p));
 if (!htmlPath) throw new Error('Hospital/index.html not found');
 const htmlText = fs.readFileSync(htmlPath, 'utf8');
+assert.match(htmlText, /^const APP_VERSION = '2026\.\d{2}\.\d{2}\.\d{3}[a-z]?';(?:\s*\/\/.*)?$/m, 'APP_VERSION must match 2026.MM.DD.NNN[a-z]');
 
 function extractFn(name) {
   const re = new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\([^)]*\\)\\s*\\{`);

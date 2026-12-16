@@ -211,8 +211,8 @@ function makeSandbox(overrides = {}) {
 }
 
 (async () => {
-  // Check APP_VERSION is .883
-  assert.ok(html.includes("const APP_VERSION = '2026.12.16.883';"), 'APP_VERSION must be 2026.12.16.883');
+  // Check APP_VERSION format (F6-6)
+  assert.match(html, /^const APP_VERSION = '2026\.\d{2}\.\d{2}\.\d{3}[a-z]?';(?:\s*\/\/.*)?$/m, 'APP_VERSION must match 2026.MM.DD.NNN[a-z]');
 
   // ── D1: เปิดหน้าบัญชีครั้งแรก (accSel = null) → เลือกคนแรกอัตโนมัติได้ 1 ครั้ง ──
   {
