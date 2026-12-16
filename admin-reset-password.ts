@@ -1,5 +1,5 @@
 // ============================================================================
-// Supabase Edge Function: admin-reset-password  (v4.2 — Phase 1 Security Hardening)
+// Supabase Edge Function: admin-reset-password  (v4.3 — Phase 1 Security Hardening)
 // ============================================================================
 // ฟังก์ชันนี้รันบนเซิร์ฟเวอร์ของ Supabase ด้วยสิทธิ์ service_role (ห้ามฝัง key นี้ในหน้าเว็บเด็ดขาด)
 // ใช้ทำ 3 อย่างที่ฝั่งหน้าเว็บ (anon key) ทำเองไม่ได้:
@@ -8,7 +8,7 @@
 //   action = "reset"  : ตั้งรหัสผ่านใหม่ให้บัญชีอื่นในองค์กรเดียวกัน (ค่าเริ่มต้นถ้าไม่ระบุ action)
 //   action = "delete" : ยกเลิกบัญชีถาวรเฉพาะในองค์กรเดียวกัน — ลบจาก Auth + โปรไฟล์ + สารบบชื่อผู้ใช้
 //
-// ความปลอดภัย (v4.0 → v4.2):
+// ความปลอดภัย (v4.0 → v4.3):
 //   1. CORS จำกัดเฉพาะ Origin ที่อนุญาต (ค่าเริ่มต้น https://suphot3529.github.io หรือ env ALLOWED_ORIGIN)
 //   2. ไม่มีแถวโปรไฟล์ใน app_users → ตอบ 403 เสมอ ยกเว้นกรณีบูตแอดมินคนแรกที่ยืนยันได้จริง
 //      (app_users ของ org นั้นยังว่าง = 0 แถว + username_directory ของอีเมลผู้เรียกไม่ติดองค์กรอื่น
@@ -18,6 +18,8 @@
 //   5. v4.2 (F1 Addendum): จัดการบัญชีได้เฉพาะแอดมินหอผู้ป่วย (admin-only) ร่วมกันทุก action (reset/create/repair/delete)
 //      ผ่าน canManage(callerRole, targetRole): admin จัดการได้เฉพาะ head/deputy/nurse · บทบาทอื่นปฏิเสธ (403)
 //      และปฏิเสธการจัดการบัญชีตัวเอง (caller.id), admin คนอื่น, หรือเจ้าของ org (org_owner_id) เสมอ
+//   6. v4.3 (A-02a / A-03): ห้ามเขียนทับ username_directory ที่เป็นของบัญชีอื่นใน org เดียวกัน (409)
+//      และห้าม repair บัญชี Auth ที่ไม่มีแถวผูกใน app_users หรือ username_directory ของ org ตัวเอง (409)
 // ============================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -150,6 +152,9 @@ export function createHandler(deps?: {
         if (dirRow && dirRow.org_owner_id !== orgOwnerId) {
           return json({ error: "username_taken", detail: "username belongs to another organization" }, 409);
         }
+        if (dirRow && dirRow.org_owner_id === orgOwnerId && String(dirRow.email || "").trim().toLowerCase() !== email) {
+          return json({ error: "username_taken", detail: "username belongs to another account" }, 409);
+        }
 
         // ตรวจอีเมลซ้ำกับองค์กรอื่นใน username_directory ก่อนเรียก Auth API
         const { data: emailDirRow, error: emailDirErr } = await admin
@@ -216,6 +221,11 @@ export function createHandler(deps?: {
           }
           if (existingProfile && !canManage(callerRole, existingProfile.role)) {
             return json({ error: "forbidden: insufficient role" }, 403);
+          }
+          const hasOrgAppUser = Boolean(existingProfile && existingProfile.org_owner_id === orgOwnerId);
+          const hasOrgEmailDir = Boolean(emailDirRow && emailDirRow.org_owner_id === orgOwnerId);
+          if (!hasOrgAppUser && !hasOrgEmailDir) {
+            return json({ error: "username_taken", detail: "email belongs to an unlinked account" }, 409);
           }
           const { error: updErr } = await admin.auth.admin.updateUserById(userId, { password, email_confirm: true });
           if (updErr) return json({ error: "update existing user failed: " + updErr.message }, 400);
