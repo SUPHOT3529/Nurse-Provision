@@ -412,6 +412,29 @@ jobs:
             done
             echo "PASS [Negative/WO-3]: caught no login lock on admin 3f9912c (N1 N2 N3)"
           } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (N-4 live account status against Reference/index_889_56c0b9d.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] N-4 MUST FAIL against Reference/index_889_56c0b9d.html ==="
+            set +e
+            OUT=$(python3 tests/test_890_n4_live.py --html Reference/index_889_56c0b9d.html --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: N-4 test unexpectedly PASSED on build .889!"
+              exit 1
+            fi
+            for k in "N4_FAIL L1 " "N4_FAIL L2 "; do
+              if ! echo "$OUT" | grep -q "$k"; then
+                echo "FAIL: N-4 negative missing expected reason: $k"
+                exit 1
+              fi
+            done
+            echo "PASS [Negative/N-4]: caught stale account status on .889 (L1 L2)"
+          } 2>&1 | tee -a audit_linux.log
       - name: Enforce zero-SKIP gate on audit_linux.log
         run: |
           if grep -E '\bSKIP\b' audit_linux.log; then
