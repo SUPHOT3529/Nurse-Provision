@@ -174,4 +174,66 @@ echo "$OUT"
 echo "$OUT" | grep -q "ALL A-08 CASES PASSED" || { echo "FAIL: test_a08_rl_ip.sql (missing PASS line)" >&2; exit 1; }
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [8/8] A-11 active/role rule + R-06 FORCE username_directory + R-05 RPC matrix (fresh DB test_a11) ==="
+A11_DB_URL="${DATABASE_URL%/*}/test_a11"
+psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 -c "drop database if exists test_a11" -c "create database test_a11"
+run_a11() {
+  require_file "$1"
+  echo "--- psql[test_a11]: $1 ---"
+  psql "${A11_DB_URL}" -v ON_ERROR_STOP=1 -f "$1"
+}
+run_a11_pass() {
+  require_file "$1"
+  echo "--- psql[test_a11]: $1 ---"
+  OUT=$(psql -v ON_ERROR_STOP=1 "${A11_DB_URL}" -f "$1" 2>&1) || { echo "$OUT"; echo "FAIL: $1" >&2; exit 1; }
+  echo "$OUT"
+  echo "$OUT" | grep -q "$2" || { echo "FAIL: $1 (missing $2)" >&2; exit 1; }
+}
+run_a11 "${REF_TEST_DIR}/supabase_stub_db_for_pg16.sql"
+run_a11 "${SQL_DIR}/setup.sql"
+run_a11 "${SQL_DIR}/part1_hardening_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_case_access_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_pi_xfer_reset_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_kpi_editor_emails_2569-12.sql"
+run_a11 "${SQL_DIR}/smnc_op_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_case_guard_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_live_sync_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_live_sync_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_acc_login_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_acc_login_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_pw_policy_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_pw_policy_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_a11_active_role_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_a11_active_role_2569-12.sql"
+# Regression: every earlier SQL suite re-run on the post-A-11 schema
+run_a11 "${REF_TEST_DIR}/test_884_pw_policy.sql"
+run_a11 "${REF_TEST_DIR}/test_882_acc_login.sql"
+run_a11 "${REF_TEST_DIR}/test_881_account_guard.sql"
+run_a11 "${REF_TEST_DIR}/test_smnc_op.sql"
+run_a11 "${REF_TEST_DIR}/test_880.sql"
+run_a11 "${REF_TEST_DIR}/test_task4_and_3.1.sql"
+run_a11 "${REF_TEST_DIR}/test_task5.sql"
+require_file "${REF_TEST_DIR}/independent_reviewer_test_880.sql"
+echo "--- psql[test_a11]: ${REF_TEST_DIR}/independent_reviewer_test_880.sql (ends with rollback-by-design) ---"
+OUT=$(psql -v ON_ERROR_STOP=1 "${A11_DB_URL}" -f "${REF_TEST_DIR}/independent_reviewer_test_880.sql" 2>&1 || true)
+echo "$OUT"
+echo "$OUT" | grep -q "ALL CLAUDE 880 CASES PASSED" || { echo "FAIL: independent_reviewer_test_880.sql [test_a11]" >&2; exit 1; }
+run_a11 "${REF_TEST_DIR}/vault_stub_for_pg16.sql"
+run_a11 "${REF_TEST_DIR}/test_a06_seed_legacy.sql"
+run_a11 "${SQL_DIR}/part1_bk_vault_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_bk_vault_2569-12.sql"
+run_a11_pass "${REF_TEST_DIR}/test_a06_bk_vault.sql" "ALL A-06 CASES PASSED"
+run_a11 "${SQL_DIR}/part1_rl_ip_2569-12.sql"
+run_a11 "${SQL_DIR}/part1_rl_ip_2569-12.sql"
+run_a11_pass "${REF_TEST_DIR}/test_a08_rl_ip.sql" "ALL A-08 CASES PASSED"
+# A-11 / R-06 / R-05 suites
+run_a11_pass "${REF_TEST_DIR}/test_a11_r06.sql" "ALL A-11 CASES PASSED"
+run_a11_pass "${REF_TEST_DIR}/test_r05_rpc_matrix.sql" "ALL R-05 CASES PASSED"
+require_file "${REF_TEST_DIR}/test_a11_edge.js"
+node --check "${REF_TEST_DIR}/test_a11_edge.js"
+OUT=$(node "${REF_TEST_DIR}/test_a11_edge.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_a11_edge.js" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL A-11 EDGE CASES PASSED" || { echo "FAIL: test_a11_edge.js (missing PASS line)" >&2; exit 1; }
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 SUITES COMPLETED SUCCESSFULLY"
