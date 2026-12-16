@@ -33,6 +33,13 @@ jobs:
         with:
           path: Nurse-Provision
 
+      - name: Protected blocks guard (A-06 · must match base 8ce1555)
+        run: |
+          set -euo pipefail
+          bash -n Nurse-Provision/tests/test_protected_blocks.sh
+          bash Nurse-Provision/tests/test_protected_blocks.sh Nurse-Provision
+          bash Nurse-Provision/tests/test_protected_blocks.sh Nurse-Provision --self-test
+
       - name: Checkout Hospital (public main)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -195,6 +202,32 @@ jobs:
               fi
               echo "PASS [Negative/R-10/${eng}]: caught offscreen/blocked vf=del on .885"
             done
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Negative bug-catching test (A-06 vault against Reference/setup_bk_pw_before_a06.sql)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] A-06 MUST FAIL against Reference/setup_bk_pw_before_a06.sql ==="
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "alter table public.org_secrets drop constraint if exists org_secrets_bk_pw_null;"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f Reference/setup_bk_pw_before_a06.sql
+            set +e
+            OUT=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/test_a06_bk_vault.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: A-06 negative test unexpectedly PASSED on pre-A-06 functions!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "A06_FAIL T2"; then
+              echo "FAIL: A-06 negative test failed for an UNEXPECTED reason (missing A06_FAIL T2)"
+              exit 1
+            fi
+            echo "PASS [Negative/A-06]: caught head reading backup password on pre-A-06 functions (A06_FAIL T2)"
           } 2>&1 | tee -a audit_linux.log
 
       - name: Enforce zero-SKIP gate on audit_linux.log
