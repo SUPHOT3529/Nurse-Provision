@@ -353,6 +353,65 @@ jobs:
             fi
             echo "PASS [Negative/WO-2]: gate caught unescaped nurse name in .887 (XSS_FAIL nameCellHTML) · stale hash only in .887"
           } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (WO-UI mobile layout against Reference/index_888_4604ebf.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] WO-UI MUST FAIL against Reference/index_888_4604ebf.html ==="
+            set +e
+            OUT=$(python3 tests/test_889_ui_mobile.py --html Reference/index_888_4604ebf.html --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: WO-UI test unexpectedly PASSED on build .888!"
+              exit 1
+            fi
+            for k in "UI889_FAIL U1 " "UI889_FAIL U2 " "UI889_FAIL U3 " "UI889_FAIL U4 "; do
+              if ! echo "$OUT" | grep -q "$k"; then
+                echo "FAIL: WO-UI negative missing expected reason: $k"
+                exit 1
+              fi
+            done
+            echo "PASS [Negative/WO-UI]: caught all 4 layout defects on .888 (U1 U2 U3 U4)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (WO-3 backend A-09/N-2 mutants + N-3 against Reference/admin_index_3f9912c.html)
+        env:
+          BO_DB_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_bo
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] WO-3 MUST FAIL against 2 mutants + pre-A-09 live definitions + pre-N-3 admin page ==="
+            BO_SQL=Nurse-Provision/backoffice_a09_n2_2569-12.sql
+            neg() {
+              local ref="$1" want="$2"
+              psql "$BO_DB_URL" -q -v ON_ERROR_STOP=1 -f "$BO_SQL"
+              psql "$BO_DB_URL" -q -v ON_ERROR_STOP=1 -f "$ref"
+              set +e
+              OUT=$(psql "$BO_DB_URL" -v ON_ERROR_STOP=1 -f tests/test_bo_a09.sql 2>&1)
+              RC=$?
+              set -e
+              echo "$OUT"
+              if [ "$RC" -eq 0 ]; then echo "FAIL: WO-3 negative unexpectedly PASSED on $ref"; exit 1; fi
+              if ! echo "$OUT" | grep -q "$want"; then echo "FAIL: WO-3 negative on $ref missing expected reason: $want"; exit 1; fi
+              echo "PASS [Negative/WO-3]: $ref -> $want"
+            }
+            neg Reference/bo_a09_mutant_shared_key.sql "BO09_FAIL T2"
+            neg Reference/bo_n2_mutant_no_grant.sql "BO09_FAIL T7"
+            neg Reference/bo_a09_before_live.sql "BO09_FAIL T0"
+            set +e
+            OUT=$(python3 tests/test_bo_n3_lock.py --html Reference/admin_index_3f9912c.html --sbjs .bo_deps/node_modules/@supabase/supabase-js/dist/umd/supabase.js --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then echo "FAIL: N-3 test unexpectedly PASSED on admin 3f9912c"; exit 1; fi
+            for k in "BON3_FAIL N1 " "BON3_FAIL N2 " "BON3_FAIL N3 "; do
+              if ! echo "$OUT" | grep -q "$k"; then echo "FAIL: N-3 negative missing expected reason: $k"; exit 1; fi
+            done
+            echo "PASS [Negative/WO-3]: caught no login lock on admin 3f9912c (N1 N2 N3)"
+          } 2>&1 | tee -a audit_linux.log
       - name: Enforce zero-SKIP gate on audit_linux.log
         run: |
           if grep -E '\bSKIP\b' audit_linux.log; then
