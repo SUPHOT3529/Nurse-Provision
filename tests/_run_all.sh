@@ -142,4 +142,12 @@ echo "$OUT"
 echo "$OUT" | grep -q "ALL CLAUDE 880 CASES PASSED" || { echo "FAIL: independent_reviewer_test_880.sql" >&2; exit 1; }
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [5/5] R-09 Bridge Reconcile + R-10 Vault Mobile ==="
+require_file "${REF_TEST_DIR}/test_bridge_r09.js"
+node --check "${REF_TEST_DIR}/test_bridge_r09.js"
+node "${REF_TEST_DIR}/test_bridge_r09.js"
+require_file "${REF_TEST_DIR}/test_886_vault_mobile.py"
+python3 "${REF_TEST_DIR}/test_886_vault_mobile.py" --html "${HOSPITAL_HTML}" --engines chromium,webkit
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 SUITES COMPLETED SUCCESSFULLY"
