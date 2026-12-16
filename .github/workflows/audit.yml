@@ -324,6 +324,35 @@ jobs:
             fi
             echo "PASS [Negative/A-11 Edge]: caught null-active caller accepted by v4.5 (A11_EDGE_FAIL E1)"
           } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (WO-2 XSS gate + CSP against Reference/index_887_a3006d1.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] WO-2 MUST FAIL against Reference/index_887_a3006d1.html ==="
+            set +e
+            OUT=$(NODE_PATH="$PWD/.xss_deps/node_modules" node tests/xss_gate.js Reference/index_887_a3006d1.html tests/xss_allowlist.json 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: WO-2 XSS gate unexpectedly PASSED on build .887!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "^XSS_FAIL nameCellHTML "; then
+              echo "FAIL: WO-2 XSS gate failed for an UNEXPECTED reason (missing XSS_FAIL nameCellHTML)"
+              exit 1
+            fi
+            if ! grep -q "sha256-aHwP3FM9ucA9czl0cjsqbQwrP54O4RI7ATaa4LH2UgQ=" Reference/index_887_a3006d1.html; then
+              echo "FAIL: reference .887 lost its stale CSP hash (A-10 negative baseline broken)"
+              exit 1
+            fi
+            if grep -q "sha256-aHwP3FM9ucA9czl0cjsqbQwrP54O4RI7ATaa4LH2UgQ=" Hospital/index.html; then
+              echo "FAIL: A-10 stale CSP hash still present in Hospital/index.html"
+              exit 1
+            fi
+            echo "PASS [Negative/WO-2]: gate caught unescaped nurse name in .887 (XSS_FAIL nameCellHTML) · stale hash only in .887"
+          } 2>&1 | tee -a audit_linux.log
       - name: Enforce zero-SKIP gate on audit_linux.log
         run: |
           if grep -E '\bSKIP\b' audit_linux.log; then
