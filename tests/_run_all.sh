@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ═══════════════════════════════════════════════════════════════════════════
-# Master test runner for Round .882 (F-1 + F-2 + F-3 + all prior suites)
+# Master test runner for Round .884 (F-5 Password Policy + all prior suites)
 # Usage:
-#   DATABASE_URL="postgres://postgres@localhost/test_882" bash tests/_run_all.sh
+#   DATABASE_URL="postgres://postgres@localhost/test_884" bash tests/_run_all.sh
 # Optional env overrides:
 #   SQL_DIR (default: ../Nurse-Provision)
 #   REF_TEST_DIR (default: directory of this script)
@@ -50,9 +50,10 @@ PYEOF
 fi
 
 echo ""
-echo "=== [2/3] Node.js Tests (882 PWGen/Login · 881 Edge/F1 · Bridge P1-02 · Strict Export P1-08) ==="
-node "${SCRIPT_DIR}/test_882_pwgen.js"
-[ -f "${REF_TEST_DIR}/test_reset_pw_881.js" ] && node "${REF_TEST_DIR}/test_reset_pw_881.js"
+echo "=== [2/3] Node.js Tests (884 Force-PW · 884 Edge v4.4 · 883 Danger · 882 PWGen · Bridge P1-02 · Strict Export P1-08) ==="
+node "${SCRIPT_DIR}/test_884_force_pw.js"
+node "${SCRIPT_DIR}/test_reset_pw_884.js"
+[ -f "${REF_TEST_DIR}/test_882_pwgen.js" ] && node "${REF_TEST_DIR}/test_882_pwgen.js"
 [ -f "${REF_TEST_DIR}/test_bridge_p1.js" ] && node "${REF_TEST_DIR}/test_bridge_p1.js"
 [ -f "${REF_TEST_DIR}/test_kpi_export_strict.js" ] && node "${REF_TEST_DIR}/test_kpi_export_strict.js"
 
@@ -64,7 +65,7 @@ if ! command -v psql >/dev/null 2>&1; then
 fi
 
 if [ -z "${DATABASE_URL:-}" ]; then
-  echo "ERROR: DATABASE_URL is not set (e.g. export DATABASE_URL=postgres://postgres@localhost/test_882)" >&2
+  echo "ERROR: DATABASE_URL is not set (e.g. export DATABASE_URL=postgres://postgres@localhost/test_884)" >&2
   exit 1
 fi
 
@@ -73,7 +74,7 @@ run_sql() {
   psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 -f "$1"
 }
 
-# Exact Section 6 + .882 sequence
+# Exact baseline + .882 + .884 sequence
 run_sql "${REF_TEST_DIR}/supabase_stub_for_pg16.sql"
 run_sql "${SQL_DIR}/setup.sql"
 run_sql "${SQL_DIR}/part1_hardening_2569-12.sql"
@@ -88,9 +89,13 @@ run_sql "${SQL_DIR}/part1_live_sync_2569-12.sql"
 # Idempotency check: run part1_acc_login_2569-12.sql TWICE
 run_sql "${SQL_DIR}/part1_acc_login_2569-12.sql"
 run_sql "${SQL_DIR}/part1_acc_login_2569-12.sql"
+# Idempotency check: run part1_pw_policy_2569-12.sql TWICE
+run_sql "${SQL_DIR}/part1_pw_policy_2569-12.sql"
+run_sql "${SQL_DIR}/part1_pw_policy_2569-12.sql"
 
-# All SQL test suites
-run_sql "${SCRIPT_DIR}/test_882_acc_login.sql"
+# All SQL test suites (S1-S13 + S14 regression suites)
+run_sql "${SCRIPT_DIR}/test_884_pw_policy.sql"
+[ -f "${REF_TEST_DIR}/test_882_acc_login.sql" ] && run_sql "${REF_TEST_DIR}/test_882_acc_login.sql"
 [ -f "${REF_TEST_DIR}/test_881_account_guard.sql" ] && run_sql "${REF_TEST_DIR}/test_881_account_guard.sql"
 [ -f "${REF_TEST_DIR}/test_smnc_op.sql" ] && run_sql "${REF_TEST_DIR}/test_smnc_op.sql"
 [ -f "${REF_TEST_DIR}/test_880.sql" ] && run_sql "${REF_TEST_DIR}/test_880.sql"
@@ -99,4 +104,4 @@ run_sql "${SCRIPT_DIR}/test_882_acc_login.sql"
 [ -f "${REF_TEST_DIR}/independent_reviewer_test_880.sql" ] && run_sql "${REF_TEST_DIR}/independent_reviewer_test_880.sql"
 
 echo ""
-echo "ALL ROUND .882 SUITES COMPLETED SUCCESSFULLY"
+echo "ALL ROUND .884 SUITES COMPLETED SUCCESSFULLY"
