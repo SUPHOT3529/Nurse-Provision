@@ -150,6 +150,52 @@ jobs:
               node tests/test_bridge_a12.js --negative
           } 2>&1 | tee -a audit_linux.log
 
+      - name: Negative bug-catching test (R-09 reconcile against Reference/gdrive_bridge_v2.4.gs)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] R-09 reconcile MUST FAIL against Reference/gdrive_bridge_v2.4.gs ==="
+            set +e
+            OUT=$(GDRIVE_BRIDGE_GS_OLD="$PWD/Reference/gdrive_bridge_v2.4.gs" node tests/test_bridge_r09.js --negative 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: R-09 negative test unexpectedly PASSED on v2.4!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "R09_FAIL T1"; then
+              echo "FAIL: R-09 negative test failed for an UNEXPECTED reason (missing R09_FAIL T1)"
+              exit 1
+            fi
+            echo "PASS [Negative/R-09]: caught missing reconcile on v2.4 (R09_FAIL T1)"
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Negative bug-catching test (R-10 vault mobile against Reference/index_885_b767af2.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] R-10 vault mobile MUST FAIL against Reference/index_885_b767af2.html ==="
+            for eng in chromium webkit; do
+              set +e
+              OUT=$(python3 tests/test_886_vault_mobile.py --html "$PWD/Reference/index_885_b767af2.html" --engines "$eng" 2>&1)
+              RC=$?
+              set -e
+              echo "$OUT"
+              if [ "$RC" -eq 0 ]; then
+                echo "FAIL: R-10 negative test (${eng}) unexpectedly PASSED on .885!"
+                exit 1
+              fi
+              if ! echo "$OUT" | grep -Eq "R10_FAIL engine=${eng} w=390 OFFSCREEN_OR_BLOCKED vf=del"; then
+                echo "FAIL: R-10 negative test (${eng}) failed for an UNEXPECTED reason"
+                exit 1
+              fi
+              echo "PASS [Negative/R-10/${eng}]: caught offscreen/blocked vf=del on .885"
+            done
+          } 2>&1 | tee -a audit_linux.log
+
       - name: Enforce zero-SKIP gate on audit_linux.log
         run: |
           if grep -E '\bSKIP\b' audit_linux.log; then
