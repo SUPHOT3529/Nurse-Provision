@@ -1,4 +1,4 @@
-name: Phase 2 Audit CI (Linux Full + macOS WebKit iPhone 13)
+name: Phase 2 Audit CI (Linux Full + Admin CSP + macOS WebKit iPhone 13)
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   linux:
-    name: Linux Full Audit (PG16 + Node + Bridge + Playwright Chromium/WebKit)
+    name: Linux Full Audit (PG16 + Node + Bridge + Admin CSP + Playwright Chromium/WebKit)
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -40,7 +40,14 @@ jobs:
           ref: main
           path: Hospital
 
-      - name: Assemble expected directory layout & print Hospital fingerprint
+      - name: Checkout Hospital-Admin (public main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SUPHOT3529/Hospital-Admin
+          ref: main
+          path: Hospital-Admin
+
+      - name: Assemble expected directory layout & print fingerprints
         run: |
           cp -r Nurse-Provision/tests ./tests
           cp -r Nurse-Provision/AppsScript ./AppsScript
@@ -48,6 +55,9 @@ jobs:
           git -C Hospital rev-parse HEAD
           sha256sum Hospital/index.html
           grep -n "^const APP_VERSION" Hospital/index.html
+          echo "=== Hospital-Admin/index.html Fingerprint ==="
+          git -C Hospital-Admin rev-parse HEAD
+          sha256sum Hospital-Admin/index.html
 
       - name: Setup Node.js 22
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -116,6 +126,16 @@ jobs:
               fi
               echo "PASS [Negative/${eng}]: caught missing z-index fix (button occluded by #forcePwOverlay)"
             done
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Run A-05 Hospital-Admin CSP & SRI audit (Chromium + WebKit 390x844)
+        run: |
+          set -o pipefail
+          {
+            echo ""
+            python3 tests/test_admin_csp.py \
+              --html "$PWD/Hospital-Admin/index.html" \
+              --repo-dir "$PWD/Hospital-Admin"
           } 2>&1 | tee -a audit_linux.log
 
       - name: Enforce zero-SKIP gate on audit_linux.log
