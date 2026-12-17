@@ -317,4 +317,25 @@ echo "$OUT"
 echo "$OUT" | grep -q "ALL AF-04 INVENTORY CATEGORIES MATCH" || { echo "FAIL: test_af04_full_install.sh (missing PASS line)" >&2; exit 1; }
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [15/15] AF-05 backend: per-IP limit for app_signup_line + app_submit_payment (fresh DB test_bo) ==="
+BO_AF05_SQL="${SQL_DIR}/backoffice_af05_2569-12.sql"
+for f in "${BO_AF05_SQL}" "${REF_TEST_DIR}/bo_stub_af05_for_pg16.sql" "${REF_TEST_DIR}/../Reference/bo_af05_before_live.sql" "${REF_TEST_DIR}/test_bo_af05.sql"; do require_file "$f"; done
+psql "${DATABASE_URL}" -v ON_ERROR_STOP=1 -c "drop database if exists test_bo" -c "create database test_bo"
+for f in "${REF_TEST_DIR}/supabase_stub_db_for_pg16.sql" "${REF_TEST_DIR}/bo_stub_for_pg16.sql" "${BO_SQL}" "${REF_TEST_DIR}/bo_stub_af05_for_pg16.sql" "${REF_TEST_DIR}/../Reference/bo_af05_before_live.sql" "${BO_AF05_SQL}" "${BO_AF05_SQL}"; do
+  echo "--- psql[test_bo]: $f ---"
+  psql -v ON_ERROR_STOP=1 "${BO_DB_URL}" -f "$f" > /dev/null
+done
+OUT=$(psql -v ON_ERROR_STOP=1 "${BO_DB_URL}" -f "${REF_TEST_DIR}/test_bo_af05.sql" 2>&1) || { echo "$OUT"; echo "FAIL: test_bo_af05.sql" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL BO-AF05 CASES PASSED" || { echo "FAIL: test_bo_af05.sql (missing PASS line)" >&2; exit 1; }
+
+echo ""
+echo "=== [16/16] .892 admin reset card: new username + new password required, no random button, rename before reset (Chromium + WebKit) ==="
+require_file "${REF_TEST_DIR}/test_892_reset_user.py"
+python3 -m py_compile "${REF_TEST_DIR}/test_892_reset_user.py"
+OUT=$(python3 "${REF_TEST_DIR}/test_892_reset_user.py" --html "${HOSPITAL_HTML}" --engines chromium,webkit 2>&1) || { echo "$OUT"; echo "FAIL: test_892_reset_user.py" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL RESET-892 CASES PASSED" || { echo "FAIL: test_892_reset_user.py (missing PASS line)" >&2; exit 1; }
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 SUITES COMPLETED SUCCESSFULLY"
