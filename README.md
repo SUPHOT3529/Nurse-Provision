@@ -28,7 +28,7 @@ CI พิสูจน์ลำดับนี้ทุก commit: `tests/test_af
 
 ## หลังบ้าน (โปรเจกต์ NURSES ADMIN HOUSE)
 
-`backoffice_a09_n2_2569-12.sql` (A-09, N-2) รันบนโปรเจกต์หลังบ้านเท่านั้น
+รันบนโปรเจกต์หลังบ้านเท่านั้น ตามลำดับ: `backoffice_a09_n2_2569-12.sql` (A-09, N-2) → `backoffice_af05_2569-12.sql` (AF-05)
 
 ## ตัวเชื่อม Drive
 
