@@ -482,6 +482,47 @@ jobs:
             fi
             echo "PASS [Negative/AF-04]: inventory compare caught the missing install file (AF04_FAIL functions)"
           } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (AF-05 back-office per-IP limit against before-live and shared-key mutant)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] AF-05 MUST FAIL against Reference/bo_af05_before_live.sql and Reference/bo_af05_mutant_shared_key.sql ==="
+            BO="${DATABASE_URL%/*}/test_bo"
+            for pair in "none|AF05_FAIL T0" "Reference/bo_af05_mutant_shared_key.sql|AF05_FAIL T4"; do
+              extra=${pair%%|*}; want=${pair#*|}
+              psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -c "drop database if exists test_bo" -c "create database test_bo"
+              for f in tests/supabase_stub_db_for_pg16.sql tests/bo_stub_for_pg16.sql Nurse-Provision/backoffice_a09_n2_2569-12.sql tests/bo_stub_af05_for_pg16.sql Reference/bo_af05_before_live.sql; do
+                psql "$BO" -q -v ON_ERROR_STOP=1 -f "$f" > /dev/null
+              done
+              if [ "$extra" != "none" ]; then psql "$BO" -q -v ON_ERROR_STOP=1 -f "$extra" > /dev/null; fi
+              set +e
+              OUT=$(psql "$BO" -v ON_ERROR_STOP=1 -f tests/test_bo_af05.sql 2>&1)
+              RC=$?
+              set -e
+              echo "$OUT"
+              if [ "$RC" -eq 0 ]; then echo "FAIL: AF-05 test unexpectedly PASSED with $extra"; exit 1; fi
+              if ! echo "$OUT" | grep -q "$want"; then echo "FAIL: AF-05 negative ($extra) missing expected reason: $want"; exit 1; fi
+            done
+            echo "PASS [Negative/AF-05]: caught missing per-IP limit (T0) and shared global counter (T4)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (.892 reset card against Reference/index_891_a949b3b.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] .892 reset card MUST FAIL against Reference/index_891_a949b3b.html ==="
+            set +e
+            OUT=$(python3 tests/test_892_reset_user.py --html Reference/index_891_a949b3b.html --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then echo "FAIL: .892 test unexpectedly PASSED on build .891!"; exit 1; fi
+            if ! echo "$OUT" | grep -q "R892_FAIL U1 "; then echo "FAIL: .892 negative missing expected reason: R892_FAIL U1"; exit 1; fi
+            echo "PASS [Negative/.892]: caught missing new-username field and random button on .891 (U1)"
+          } 2>&1 | tee -a audit_linux.log
       - name: Enforce zero-SKIP gate on audit_linux.log
         run: |
           if grep -E '\bSKIP\b' audit_linux.log; then
