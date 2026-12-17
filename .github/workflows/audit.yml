@@ -130,7 +130,7 @@ jobs:
                 exit 1
               fi
               # ผ่านเฉพาะเมื่อล้มเหลวเพราะปุ่มถูก #forcePwOverlay บังเท่านั้น (ล้มเหลวด้วยเหตุอื่น = FAIL)
-              # (Auditor 16/12/69) .fpw-card = การ์ดลูกของ #forcePwOverlay · ตำแหน่งปุ่ม Swal ขยับตามเวลาโหลดฟอนต์ → บางรอบจุดกดตกบนการ์ด (ยังคือการบังโดย overlay)
+              # (Reviewer 16/12/69) .fpw-card = การ์ดลูกของ #forcePwOverlay · ตำแหน่งปุ่ม Swal ขยับตามเวลาโหลดฟอนต์ → บางรอบจุดกดตกบนการ์ด (ยังคือการบังโดย overlay)
               if ! echo "$OUT" | grep -Eq '\.swal2-(confirm|cancel) \([0-9]+,[0-9]+\) hit DIV#forcePwOverlay|\.swal2-(confirm|cancel) \([0-9]+,[0-9]+\) hit DIV#\.fpw-card'; then
                 echo "FAIL: ${eng} negative test failed for an UNEXPECTED reason (not z-index occlusion)"
                 exit 1
@@ -434,6 +434,53 @@ jobs:
               fi
             done
             echo "PASS [Negative/N-4]: caught stale account status on .889 (L1 L2)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (AF-01 / AF-02 against Reference/index_890_5bdadff.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] AF-01 / AF-02 MUST FAIL against Reference/index_890_5bdadff.html ==="
+            set +e
+            OUT=$(python3 tests/test_891_af01_af02.py --html Reference/index_890_5bdadff.html --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: AF-01/AF-02 test unexpectedly PASSED on build .890!"
+              exit 1
+            fi
+            for k in "AF_FAIL L5 " "AF_FAIL L6 " "AF_FAIL P1 "; do
+              if ! echo "$OUT" | grep -q "$k"; then
+                echo "FAIL: AF-01/AF-02 negative missing expected reason: $k"
+                exit 1
+              fi
+            done
+            echo "PASS [Negative/AF-01/AF-02]: caught cloud save on live sync, no Egress throttle, Strict print button on .890 (L5 L6 P1)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (AF-04 full install omitting part1_a11_active_role_2569-12.sql)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+          SQL_DIR: ${{ github.workspace }}/Nurse-Provision
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] AF-04 inventory MUST FAIL when one install file is omitted ==="
+            set +e
+            OUT=$(bash tests/test_af04_full_install.sh "$DATABASE_URL" --omit part1_a11_active_role_2569-12.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: AF-04 inventory unexpectedly MATCHED with a missing install file!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "AF04_FAIL functions"; then
+              echo "FAIL: AF-04 negative missing expected reason: AF04_FAIL functions"
+              exit 1
+            fi
+            echo "PASS [Negative/AF-04]: inventory compare caught the missing install file (AF04_FAIL functions)"
           } 2>&1 | tee -a audit_linux.log
       - name: Enforce zero-SKIP gate on audit_linux.log
         run: |
