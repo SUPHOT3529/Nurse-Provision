@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# WO-3 N-3 acceptance · Auditor fixture · ล็อกการเข้าสู่ระบบ NURSES ADMIN HOUSE (Hospital-Admin/index.html) ฝั่งเครื่อง
+# WO-3 N-3 acceptance · Reviewer fixture · ล็อกการเข้าสู่ระบบ NURSES ADMIN HOUSE (Hospital-Admin/index.html) ฝั่งเครื่อง
 # สัญญา: localStorage 'bo_li_fail' = JSON array ของเวลา (ms) ที่ล้มเพราะรหัสผิด · 'bo_li_lock' = เวลา (ms) ที่ปลดล็อก
 #   ล้มเพราะรหัสผิดครบ 5 ครั้งภายใน 10 นาที -> ล็อก 15 นาที · ระหว่างล็อกห้ามเรียก sb.auth.signInWithPassword
 #   ข้อความล็อกต้องมี "ล็อกไว้ 15 นาที" · เข้าระบบสำเร็จ -> ลบทั้งสองคีย์ · error ที่ไม่ใช่รหัสผิด (เน็ตล่ม) ไม่นับ

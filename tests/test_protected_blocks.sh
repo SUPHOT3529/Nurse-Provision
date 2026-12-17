@@ -12,25 +12,25 @@ SELF_TEST="${2:-}"
 check_repo() {
   local dir="$1"
 
-  # G1: base_manifest_2673cfe.sha256
-  if ! (cd "$dir" && sha256sum -c --quiet tests/base_manifest_2673cfe.sha256 >/dev/null 2>&1); then
+  # G1: base_manifest_891.sha256
+  if ! (cd "$dir" && sha256sum -c --quiet tests/base_manifest_891.sha256 >/dev/null 2>&1); then
     echo "PROTECTED_FAIL manifest"
     return 1
   fi
 
-  # G2: audit.yml without the 1 allowed N-4 step must match base 2673cfe sha256
+  # G2: audit.yml without the 2 allowed WO-4 steps must match base 891 (WO-4 · Reviewer) sha256
   local ay_sha
-  ay_sha="$(cd "$dir" && awk -v n1="      - name: Negative bug-catching test (N-4 live account status against Reference/index_889_56c0b9d.html)" '/^      - name: /{skip=($0==n1)} /^  [a-z]/{skip=0} !skip' .github/workflows/audit.yml | sha256sum | awk '{print $1}')"
-  if [ "$ay_sha" != "c8906a1838ab1b13032db89d1935dc7374654c8c7b316de0b74b1027971b6d66" ]; then
+  ay_sha="$(cd "$dir" && awk -v n1="      - name: Negative bug-catching test (AF-01 / AF-02 against Reference/index_890_5bdadff.html)" -v n2="      - name: Negative bug-catching test (AF-04 full install omitting part1_a11_active_role_2569-12.sql)" '/^      - name: /{skip=($0==n1||$0==n2)} /^  [a-z]/{skip=0} !skip' .github/workflows/audit.yml | sha256sum | awk '{print $1}')"
+  if [ "$ay_sha" != "0c5d8c31cefcb6f48e21be054c65b5e0df1bf71ed52612a20a536e5ff63663af" ]; then
     echo "PROTECTED_FAIL audit.yml"
     return 1
   fi
 
-  # G3: head -n 295 tests/_run_all.sh must match base 2673cfe sha256
+  # G3: head -n 303 tests/_run_all.sh must match base 891 (WO-4 · Reviewer) sha256
   local ra_sha
-  ra_sha="$(cd "$dir" && head -n 295 tests/_run_all.sh | sha256sum | awk '{print $1}')"
-  if [ "$ra_sha" != "68a92b1a111e668d556a5603ce6a44c4a8a4b365bc2cdbd710e9f5b510413831" ]; then
-    echo "PROTECTED_FAIL _run_all.sh head295"
+  ra_sha="$(cd "$dir" && head -n 303 tests/_run_all.sh | sha256sum | awk '{print $1}')"
+  if [ "$ra_sha" != "4b059d31e0b6a6be94a46ce71a79cd7be85f3beabe59d9d3691a87d2a7310cb2" ]; then
+    echo "PROTECTED_FAIL _run_all.sh head303"
     return 1
   fi
 
@@ -56,14 +56,14 @@ if [ "$SELF_TEST" = "--self-test" ]; then
     exit 1
   fi
 
-  # Case 2: prepend '#' to line 114 of tests/_run_all.sh -> PROTECTED_FAIL _run_all.sh head295
+  # Case 2: prepend '#' to line 114 of tests/_run_all.sh -> PROTECTED_FAIL _run_all.sh head303
   rm -rf "$TMP_DIR/c2" && cp -a "$REPO_ROOT" "$TMP_DIR/c2"
   sed -i '114s/^/#/' "$TMP_DIR/c2/tests/_run_all.sh"
   set +e
   OUT2="$(check_repo "$TMP_DIR/c2" 2>&1)"
   RC2=$?
   set -e
-  if [ "$RC2" -eq 0 ] || ! echo "$OUT2" | grep -q "PROTECTED_FAIL _run_all.sh head295"; then
+  if [ "$RC2" -eq 0 ] || ! echo "$OUT2" | grep -q "PROTECTED_FAIL _run_all.sh head303"; then
     echo "SELF_TEST_FAIL case2 rc=$RC2 out=$OUT2" >&2
     exit 1
   fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# WO-UI (.889) acceptance · Auditor fixture · calls REAL functions of Hospital/index.html (fake data only)
+# WO-UI (.889) acceptance · Reviewer fixture · calls REAL functions of Hospital/index.html (fake data only)
 # U1 ภาระงานรายบุคคล: ชื่ออยู่ในแท่ง (.lb-track) ทุกคน · ไม่มีชื่อนอกแท่ง · ขนาดแท่งเท่าเดิม (กว้าง ≤34px · สูงเท่าค่า --lbh)
 # U2 แถบหัวเพจย่อย (#shLeft) มือถือ: ไม่เกิน 2 แถว (สูง ≤ 112px) · ไม่มีปุ่มหลุดจอ (ยกเว้นในแถวที่เลื่อนได้) · แถวบนปุ่มคำสั่ง ≤ 4 (ไม่นับปุ่มในสวิตช์แบ่งช่อง) · ปุ่มเดิมยังเข้าถึงได้ครบ
 # U3 การ์ดข้อมูลหน่วยงาน: มีชื่อ รพ. + ชื่อแผนก · ไม่มี "เตียง" / "พักฟื้น"

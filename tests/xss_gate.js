@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// XSS static gate (WO-2 · Auditor). Usage: node tests/xss_gate.js <index.html> <allowlist.json>
+// XSS static gate (WO-2 · Reviewer). Usage: node tests/xss_gate.js <index.html> <allowlist.json>
 // R1: in every HTML-building template literal / '+' concatenation (has a "<tag" literal part),
 //     an interpolated value that reads a TAINTED field must be wrapped directly by an ESCAPER call.
 // R2: allowlist entries that no longer match any finding = FAIL (stale allowlist).

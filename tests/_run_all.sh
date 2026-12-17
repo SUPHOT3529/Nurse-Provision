@@ -302,4 +302,19 @@ echo "$OUT"
 echo "$OUT" | grep -q "ALL N4-890 CASES PASSED" || { echo "FAIL: test_890_n4_live.py (missing PASS line)" >&2; exit 1; }
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [13/14] AF-01 / AF-02 (.891): live sync must not save to cloud + Egress 60s throttle + Strict print button by role (Chromium + WebKit) ==="
+require_file "${REF_TEST_DIR}/test_891_af01_af02.py"
+python3 -m py_compile "${REF_TEST_DIR}/test_891_af01_af02.py"
+OUT=$(python3 "${REF_TEST_DIR}/test_891_af01_af02.py" --html "${HOSPITAL_HTML}" --engines chromium,webkit 2>&1) || { echo "$OUT"; echo "FAIL: test_891_af01_af02.py" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL AF01-AF02-891 CASES PASSED" || { echo "FAIL: test_891_af01_af02.py (missing PASS line)" >&2; exit 1; }
+
+echo ""
+echo "=== [14/14] AF-04 full install in README order (fresh DB test_full) + inventory vs Reference/live_inventory_891.json ==="
+require_file "${REF_TEST_DIR}/test_af04_full_install.sh"
+OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_af04_full_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_af04_full_install.sh" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL AF-04 INVENTORY CATEGORIES MATCH" || { echo "FAIL: test_af04_full_install.sh (missing PASS line)" >&2; exit 1; }
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 SUITES COMPLETED SUCCESSFULLY"

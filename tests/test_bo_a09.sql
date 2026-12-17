@@ -1,4 +1,4 @@
--- WO-3 Auditor fixture · A-09 (rate-limit ราย IP ของ 5 ฟังก์ชัน anon หลังบ้าน) + N-2 (service_role insert audit_log)
+-- WO-3 Reviewer fixture · A-09 (rate-limit ราย IP ของ 5 ฟังก์ชัน anon หลังบ้าน) + N-2 (service_role insert audit_log)
 -- รันบน DB test_bo หลัง supabase_stub_db_for_pg16.sql -> bo_stub_for_pg16.sql -> migration ของ Gemini (2 รอบ)
 -- ผ่าน = "ALL BO-09 CASES PASSED" · ล้ม = "BO09_FAIL T<n> ..."
 begin;

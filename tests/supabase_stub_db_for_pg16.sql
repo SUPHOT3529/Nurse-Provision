@@ -1,4 +1,4 @@
--- tests/supabase_stub_db_for_pg16.sql (A-11 · Auditor fixture · DO NOT EDIT)
+-- tests/supabase_stub_db_for_pg16.sql (A-11 · Reviewer fixture · DO NOT EDIT)
 -- = tests/supabase_stub_for_pg16.sql lines 3-18 for a SECOND database in the same cluster
 -- (roles anon/authenticated/service_role/authenticator are cluster-wide and already exist)
 create schema auth; create schema extensions; create schema storage;
