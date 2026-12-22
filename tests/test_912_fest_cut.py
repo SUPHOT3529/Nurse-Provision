@@ -2,7 +2,7 @@
 # .912 cut บ / ด of a festival day from festival OT · Reviewer fixture (fake data · no network)
 # C1 no cut = same as .911   C2 cut บ → no festival pay, back to normal บ/ด pay, may be red again   C3 cut ด   C4 cut both: head ช still paid
 # C5 settings screen: tap → save → stored → reopen keeps → tap back clears   C6 removing the day drops its cut   C7 Request Day settings save keeps it
-# C9 table fits its card on 360–1366 px   C8 every other day untouched
+# C9 table fits its card on 360–1366 px (widest font)   C8 every other day untouched
 # Pass = "ALL FEST-912 CASES PASSED"
 import argparse, os, sys
 from playwright.sync_api import sync_playwright
@@ -35,8 +35,9 @@ with sync_playwright() as p:
         pg.evaluate("() => { state.requestWindow.festDays = {}; switchTab('requests'); drFestStats(2570, 'ny'); drFestCfgToggle(); }"); pg.clock.run_for(1000)
         B = lambda iso, s: pg.locator(f'.fc-c[data-ev-click-0="{iso}"][data-ev-click-1="{s}"]')
         def tap(l): l.scroll_into_view_if_needed(); l.click(); pg.clock.run_for(400)
-        for w in (360, 390, 820, 1024, 1180, 1366):
+        for w in (360, 390, 820, 1024, 1101, 1130, 1180, 1279, 1280, 1366):
             pg.set_viewport_size({'width': w, 'height': 844}); pg.clock.run_for(200)
+            pg.evaluate("() => document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '*{font-family:\"DejaVu Sans\",Loma,sans-serif!important}' }))")   # widest font on CI
             C(E + f'C9 fit {w}', pg.evaluate("() => [...document.querySelectorAll('.fc-fest')].every(f => f.querySelector('.fc-t').getBoundingClientRect().right <= f.getBoundingClientRect().right)"), True)
         pg.set_viewport_size({'width': 390, 'height': 844}); pg.clock.run_for(200)
         tap(B('2026-12-30', 'บ')); tap(B('2027-01-01', 'ด')); tap(B('2027-01-01', 'บ'))
