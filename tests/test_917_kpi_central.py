@@ -56,7 +56,12 @@ with sync_playwright() as p:
             pg.evaluate("() => document.querySelector('.kcx-a button').click()"); wait(); C(E + f'S3 ic copy {w}', pg.evaluate("() => __clip.pop()"), '150\t600\t2')
             C(E + f'S4 ic {w}', pg.evaluate("() => /ลับ/.test(document.querySelector('.swal2-popup').innerHTML)"), False)
             C(E + f'S13 dlg {w}', pg.evaluate("() => { const b = document.querySelector('.swal2-popup').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && [...document.querySelectorAll('.kcx-v,.kcx-s')].every(e => e.scrollWidth <= e.clientWidth + 1); }"), True)
-            C(E + f'S13 open button {w}', pg.evaluate("() => [...document.querySelectorAll('.kcx-a > *')].every(e => { const c = getComputedStyle(e); return c.color !== c.backgroundColor && c.backgroundColor !== 'rgba(0, 0, 0, 0)' && e.getBoundingClientRect().height >= 40; })"), True)
+            JS = "() => [...document.querySelectorAll('.kcx-a > *')].every(e => { const c = getComputedStyle(e); return c.color !== c.backgroundColor && c.backgroundColor !== 'rgba(0, 0, 0, 0)' && e.getBoundingClientRect().height >= 40; })"
+            for _ in range(20):   # ป๊อปอัปยังขยับอยู่ → รอให้นิ่ง
+                ok = pg.evaluate(JS)
+                if ok: break
+                wait()
+            C(E + f'S13 open button {w}', ok, True)
             if a.shots: pg.screenshot(path=f'{a.shots}/ic_{w}.png')
             n0 = pg.evaluate(MARK); pg.evaluate("() => Swal.clickCancel()"); wait(); C(E + f'S6 {w}', pg.evaluate(MARK) - n0, 0)
             pg.evaluate(SENT, 'ic'); wait(); pg.evaluate("() => Swal.clickConfirm()"); wait(); C(E + f'S6 confirm {w}', pg.evaluate(MARK) - n0, 1); close()
