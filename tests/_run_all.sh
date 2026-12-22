@@ -338,4 +338,35 @@ echo "$OUT"
 echo "$OUT" | grep -q "ALL RESET-892 CASES PASSED" || { echo "FAIL: test_892_reset_user.py (missing PASS line)" >&2; exit 1; }
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 SUITES COMPLETED SUCCESSFULLY"
+echo "=== [17/17] .910 KPI-P1 document workflow + .911 festival OT range: SQL fix (fresh DB test_kp1 · README 1-15 · inventory vs Reference/live_inventory_910.json) + client (Chromium + WebKit) + negative ==="
+for f in "${REF_TEST_DIR}/test_kpi_p1_install.sh" "${REF_TEST_DIR}/test_kpi_p1_fix.sql" "${REF_TEST_DIR}/test_910_kpi_p1.py" "${REF_TEST_DIR}/../Reference/live_inventory_910.json" "${REF_TEST_DIR}/../Reference/index_908_43c1e75.html"; do require_file "$f"; done
+OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p1_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_kpi_p1_install.sh" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL KPI-P1 INSTALL CASES PASSED" || { echo "FAIL: test_kpi_p1_install.sh (missing PASS line)" >&2; exit 1; }
+if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p1_install.sh" "${DATABASE_URL}" --omit-fix > /tmp/kp1_neg.log 2>&1; then
+  cat /tmp/kp1_neg.log; echo "FAIL: negative KPI-P1 SQL (fix omitted) did not fail" >&2; exit 1
+fi
+grep -q "FAIL: test_kpi_p1_fix.sql" /tmp/kp1_neg.log || { cat /tmp/kp1_neg.log; echo "FAIL: negative KPI-P1 SQL failed for another reason" >&2; exit 1; }
+echo "NEGATIVE OK: KPI-P1 SQL test fails without part1_kpi_p1_fix_2569-12.sql"
+python3 -m py_compile "${REF_TEST_DIR}/test_910_kpi_p1.py"
+OUT=$(python3 "${REF_TEST_DIR}/test_910_kpi_p1.py" --html "${HOSPITAL_HTML}" --engines chromium,webkit 2>&1) || { echo "$OUT"; echo "FAIL: test_910_kpi_p1.py" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL KPI-P1-910 CASES PASSED" || { echo "FAIL: test_910_kpi_p1.py (missing PASS line)" >&2; exit 1; }
+if python3 "${REF_TEST_DIR}/test_910_kpi_p1.py" --html "${REF_TEST_DIR}/../Reference/index_908_43c1e75.html" --engines chromium > /tmp/k910_neg.log 2>&1; then
+  cat /tmp/k910_neg.log; echo "FAIL: negative KPI-P1 client (index_908) did not fail" >&2; exit 1
+fi
+grep -q "K910_FAIL K1" /tmp/k910_neg.log || { cat /tmp/k910_neg.log; echo "FAIL: negative KPI-P1 client failed for another reason" >&2; exit 1; }
+echo "NEGATIVE OK: KPI-P1 client test fails on Reference/index_908_43c1e75.html"
+require_file "${REF_TEST_DIR}/test_911_fest_range.py"
+python3 -m py_compile "${REF_TEST_DIR}/test_911_fest_range.py"
+OUT=$(python3 "${REF_TEST_DIR}/test_911_fest_range.py" --html "${HOSPITAL_HTML}" --engines chromium,webkit 2>&1) || { echo "$OUT"; echo "FAIL: test_911_fest_range.py" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL FEST-911 CASES PASSED" || { echo "FAIL: test_911_fest_range.py (missing PASS line)" >&2; exit 1; }
+if python3 "${REF_TEST_DIR}/test_911_fest_range.py" --html "${REF_TEST_DIR}/../Reference/index_908_43c1e75.html" --engines chromium > /tmp/f911_neg.log 2>&1; then
+  cat /tmp/f911_neg.log; echo "FAIL: negative festival range (index_908) did not fail" >&2; exit 1
+fi
+grep -q "F911_FAIL F2" /tmp/f911_neg.log || { cat /tmp/f911_neg.log; echo "FAIL: negative festival range failed for another reason" >&2; exit 1; }
+echo "NEGATIVE OK: festival range test fails on Reference/index_908_43c1e75.html"
+
+echo ""
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 SUITES COMPLETED SUCCESSFULLY"

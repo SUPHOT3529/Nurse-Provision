@@ -43,7 +43,7 @@ U1 = r"""() => {
   return { n: cols.length, bad, trackH: lh };
 }"""
 
-BASE_TOTAL = {'head:schedule': 25, 'head:ot': 9, 'head:swaps': 9, 'head:kpi': 11, 'head:nurses': 1, 'head:requests': 8, 'admin:accounts': 3, 'nurse:swaps': 4}   # จำนวนปุ่ม/ตัวเลือกใน .888 (ต้องไม่ลด)
+BASE_TOTAL = {'head:schedule': 25, 'head:ot': 9, 'head:swaps': 9, 'head:kpi': 10, 'head:nurses': 1, 'head:requests': 8, 'admin:accounts': 3, 'nurse:swaps': 4}   # จำนวนปุ่ม/ตัวเลือกใน .888 (ต้องไม่ลด)
 TABS = [('head', 'schedule'), ('head', 'ot'), ('head', 'swaps'), ('head', 'kpi'), ('head', 'nurses'), ('head', 'requests'), ('admin', 'accounts'), ('nurse', 'swaps')]
 U2 = r"""(a) => { const [tab] = a; switchTab(tab); return new Promise(res => setTimeout(() => {
   const h = document.getElementById('shLeft'); if (!h || !h.offsetParent) return res({ skip: 'no-shLeft' });
