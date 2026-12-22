@@ -1,6 +1,6 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * Google Apps Script Bridge v2.5 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
+ * Google Apps Script Bridge v2.6 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
  * รองรับครบ 4 คำสั่ง: เก็บ (upload) · ดึง (list/download) · แก้ไข (update) · ลบ (delete)
  * สำหรับทุกไฟล์ในระบบ: ตารางเวร · ตารางโอที · แลกเวร · Request Day · KPI · เวชระเบียน/IC
  * ═══════════════════════════════════════════════════════════════════════════
@@ -21,6 +21,7 @@
  * 5. กด Deploy → New deployment (หรือ Manage deployments → Edit → New version) → Web app
  *    - Execute as: Me · Who has access: Anyone
  * 6. นำ Web app URL (https://script.google.com/macros/s/.../exec) ไปวางในหน้า "ข้อมูลหน่วยงาน"
+ * หมายเหตุ v2.6: ไฟล์ในโฟลเดอร์ "FILE KPI <ปีงบ>" เขียนทับที่เดิม (ลิงก์และประวัติเวอร์ชันเดิม · ต้องเปิด Drive API ตามข้อ 4) · ถ้ามีคนแก้ไฟล์บน Drive เอง ระบบเก็บสำเนา "(แก้มือ …)" ก่อนเขียนทับ
  * หมายเหตุ v2.5 (R-09): คำสั่ง list กระทบยอดกับ Supabase อัตโนมัติ (อ่าน Drive อย่างเดียว · ปิดแถวที่ลบ/ถังขยะ/นอกโฟลเดอร์ด้วย soft-delete · คืน reconciled และ outOfScopeFiles เฉพาะชื่อ)
  */
 
@@ -69,7 +70,7 @@ function doPost(e) {
       var icSheetIdPing = String(props.getProperty('IC_SHEET_ID') || '').trim();
       return jsonOut({
         ok: true,
-        version: '2.5',
+        version: '2.6',
         email: allowedEmail,
         rootFolder: rootOk ? rootName : '(ยังไม่ได้ตั้งค่า ROOT_FOLDER_ID)',
         supabaseLinked: !!sbCfg,
@@ -78,6 +79,7 @@ function doPost(e) {
           org: !!orgOwnerId,
           icSheet: !!(icSheetIdPing && wardName)
         },
+        driveApi: driveApiOn(),
         actions: ['upload', 'list', 'download', 'update', 'delete', 'sheet_sync_ic', 'revoke_public', 'kpi_share_sync'],
         message: sbCfg ? 'เชื่อมต่อ Google Drive + Supabase สำเร็จ' : 'เชื่อมต่อ Google Drive สำเร็จ (โหมดซิงก์ผ่านแอป)'
       });
@@ -109,6 +111,7 @@ function doPost(e) {
       var safeCat = cleanCat(body.category);
       var safeYm = cleanYm(body.periodYm);
       var mimeType = String(body.mimeType || 'application/octet-stream');
+      if (isKpiFolder(safeCat)) return jsonOut(uploadKpiFile(parentFolder, props, sbCfg, orgOwnerId, allowedEmail, wardName, body, safeName, safeCat, mimeType));
       var targetFolder = ensureFolderPath(parentFolder, safeCat, safeYm);
 
       // หากมีไฟล์ชื่อเดิมในโฟลเดอร์เดียวกัน ให้แทนที่เพื่อไม่ให้ไฟล์ซ้ำซ้อน
@@ -168,7 +171,7 @@ function doPost(e) {
       collectFolderFiles(parentFolder, filterCat, '', items, limit, wardName);
       items.sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); });
       var sbSynced2 = sbUpsertFiles(sbCfg, orgOwnerId, items);
-      var listOut = { ok: true, files: items, count: items.length, supabaseSynced: sbSynced2 };
+      var listOut = { ok: true, version: '2.6', files: items, count: items.length, supabaseSynced: sbSynced2 };
       if (!orgOwnerId) {
         listOut.warning = 'org_not_configured';
       } else if (items.length >= limit) {
@@ -288,6 +291,46 @@ function doPost(e) {
   }
 }
 
+/* ── v2.6: โฟลเดอร์ FILE KPI <ปีงบ> ── */
+function isKpiFolder(cat) { return /^FILE KPI \d{4}$/.test(String(cat || '')); }
+function driveApiOn() { return typeof Drive !== 'undefined' && !!Drive.Files && typeof Drive.Files.update === 'function'; }
+function md5Hex(bytes) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bytes).map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
+}
+function uploadKpiFile(root, props, sb, orgOwnerId, ownerEmail, wardName, body, name, cat, mimeType) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, error: 'มีเครื่องอื่นกำลังซิงก์ไฟล์ KPI อยู่ กรุณาลองใหม่' };
+  try {
+    var dir = ensureSubFolder(root, cat), bytes = Utilities.base64Decode(body.dataBase64), blob = Utilities.newBlob(bytes, mimeType, name), old = null;
+    if (!bytes.length) return { ok: false, error: 'ไฟล์ว่างเปล่า' };
+    for (var it = dir.getFilesByName(name); it.hasNext() && !old;) { var f0 = it.next(); if (!f0.isTrashed()) old = f0; }
+    var file = null, kept = '', inPlace = false, oldId = '';
+    if (old) {
+      oldId = old.getId();
+      var tag = /\[md5:([0-9a-f]{32})\]/.exec(String(old.getDescription() || ''));
+      if (!tag || md5Hex(old.getBlob().getBytes()) !== tag[1]) {   // ไม่ตรงกับที่ระบบเขียนไว้ = มีคนแก้บน Drive
+        kept = name.replace(/(\.[A-Za-z0-9]+)?$/, ' (แก้มือ ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH.mm') + ')$1');
+        old.makeCopy(kept, dir);
+      }
+      if (driveApiOn()) { Drive.Files.update({}, oldId, blob); file = old; inPlace = true; }
+    }
+    if (!file) file = dir.createFile(blob);   // สร้างไฟล์ใหม่สำเร็จก่อน จึงย้ายไฟล์เดิมลงถังขยะ
+    if (old && !inPlace) old.setTrashed(true);
+    var pk = cleanPermKey(body.permKey), rpc = pk ? sbFetchKpiEditorEmails(sb, orgOwnerId, pk) : { emails: [], warning: null };
+    applyDlp(file, wardName, body.by, body.note, true, pk ? mergeEditorEmails(parseEditorEmails(props.getProperty('KPI_EDITORS'), ownerEmail), rpc.emails || [], ownerEmail) : []);
+    file.setDescription(buildDesc(wardName, body.by, body.note) + ' [md5:' + md5Hex(bytes) + ']');
+    if (pk) setFilePermKeyProp(file, pk);
+    var rec = buildFileRecord(file, cat, '', cat, body, pk, wardName);
+    rec.size_bytes = bytes.length;
+    var synced = sbUpsertFiles(sb, orgOwnerId, [rec]);
+    if (old && !inPlace) sbPatchFile(sb, orgOwnerId, oldId, { deleted_at: rec.updated_at, updated_by: 'drive-sync', updated_at: rec.updated_at });
+    var out = { ok: true, fileId: rec.drive_file_id, name: rec.filename, category: cat, periodYm: null, permKey: rec.perm_key, folder: cat, folderUrl: dir.getUrl(),
+      mimeType: rec.mime_type, sizeBytes: rec.size_bytes, url: rec.drive_url, supabaseSynced: synced, inPlace: inPlace, keptCopy: kept };
+    if (rpc.warning || !orgOwnerId) out.warning = rpc.warning || 'org_not_configured';
+    return out;
+  } finally { lock.releaseLock(); }
+}
+
 /* ── Helper Functions ── */
 function safeEq(a, b) {
   a = String(a || ''); b = String(b || '');
@@ -326,8 +369,8 @@ function cleanYm(s) {
   return /^\d{4}-\d{2}$/.test(v) ? v : '';
 }
 function ensureSubFolder(parent, name) {
-  var it = parent.getFoldersByName(name);
-  return it.hasNext() ? it.next() : parent.createFolder(name);
+  for (var it = parent.getFoldersByName(name); it.hasNext();) { var d = it.next(); if (!d.isTrashed()) return d; }   // v2.6: ข้ามโฟลเดอร์ที่อยู่ในถังขยะ
+  return parent.createFolder(name);
 }
 function ensureFolderPath(root, cat, ym) {
   var cDir = ensureSubFolder(root, cat);
@@ -758,7 +801,7 @@ function collectDriveFilesByPermKey(rootFolder, permKey, seenIds, outFiles, maxF
   var cIt = rootFolder.getFolders();
   while (cIt.hasNext()) {
     var cd = cIt.next();
-    if (!cd.isTrashed() && targetCats.indexOf(cd.getName()) >= 0) {
+    if (!cd.isTrashed() && (targetCats.indexOf(cd.getName()) >= 0 || isKpiFolder(cd.getName()))) {
       stack.push({ folder: cd, depth: 0 });
     }
   }
