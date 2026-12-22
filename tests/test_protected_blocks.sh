@@ -12,8 +12,8 @@ SELF_TEST="${2:-}"
 check_repo() {
   local dir="$1"
 
-  # G1: base_manifest_910.sha256 (.910 · Reviewer: + KPI-P1 files · test_889 head:kpi 10)
-  if ! (cd "$dir" && sha256sum -c --quiet tests/base_manifest_910.sha256 >/dev/null 2>&1); then
+  # G1: base_manifest_915.sha256 (.915 · Reviewer: + KPI-P2 files · retired KPI files · tests .911-.915)
+  if ! (cd "$dir" && sha256sum -c --quiet tests/base_manifest_915.sha256 >/dev/null 2>&1); then
     echo "PROTECTED_FAIL manifest"
     return 1
   fi
