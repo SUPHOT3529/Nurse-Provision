@@ -23,10 +23,13 @@
 | 13 | `part1_a11_active_role_2569-12.sql` | กติกา active/role กลาง · FORCE ครบ (A-11, R-06) |
 | 14 | `part1_kpi_p1_908_2569-12.sql` | ระบบเอกสาร KPI (.908) ตามที่อยู่บนระบบจริง |
 | 15 | `part1_kpi_p1_fix_2569-12.sql` | แก้ระบบเอกสาร KPI (.910): แจ้งแก้ผูกเคส · ล็อกส่งตอนค้างแก้ · ข้อมูลเปลี่ยนหลังอนุมัติ · สิทธิ์อ่าน · ล้างข้อมูลปีเก่า |
+| 16 | `part1_kpi_p2_2569-12.sql` | เอกสาร KPI เก็บที่ฐานข้อมูลรายเอกสาร (.915): ผู้ไม่รับผิดชอบเห็นเฉพาะยอด · ห้าม AN ซ้ำในหอเดียวกัน |
 
 หลังติดตั้ง: แทน `__REF7__` ในฟังก์ชัน `login_email` ด้วยโดเมนอีเมลระบบของหน่วยงาน · Deploy Edge Function `admin-reset-password.ts` (ปิด Verify JWT)
 
-CI พิสูจน์ลำดับนี้ทุก commit: `tests/test_af04_full_install.sh` ติดตั้งข้อ 1–13 แล้วเทียบโครงสร้าง 9 หมวดกับ `Reference/live_inventory_891.json` · `tests/test_kpi_p1_install.sh` ติดตั้งครบข้อ 1–15 แล้วเทียบกับ `Reference/live_inventory_910.json` (snapshot สร้างด้วย `tests/inventory_public.sql`)
+CI พิสูจน์ลำดับนี้ทุก commit: `tests/test_af04_full_install.sh` ติดตั้งข้อ 1–13 แล้วเทียบโครงสร้าง 9 หมวดกับ `Reference/live_inventory_891.json` · `tests/test_kpi_p1_install.sh` ติดตั้งครบข้อ 1–15 แล้วเทียบกับ `Reference/live_inventory_910.json` · `tests/test_kpi_p2_install.sh` ติดตั้งข้อ 1–16 แล้วเทียบกับ `Reference/live_inventory_915.json` (snapshot สร้างด้วย `tests/inventory_public.sql`)
+
+ไฟล์ `Kpi_Phase1_Workflow_2569_12.sql` · `Kpi_Owner_Self_Email_2569_12.sql` · `Test_Kpi_Phase1_Workflow.sql` ยกเลิกแล้ว รันแล้วจะหยุดด้วย `KPI_FILE_RETIRED`
 
 ## หลังบ้าน (โปรเจกต์ NURSES ADMIN HOUSE)
 
