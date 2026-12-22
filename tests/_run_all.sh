@@ -369,7 +369,7 @@ grep -q "F911_FAIL F2" /tmp/f911_neg.log || { cat /tmp/f911_neg.log; echo "FAIL:
 echo "NEGATIVE OK: festival range test fails on Reference/index_908_43c1e75.html"
 
 echo ""
-echo "=== [18/18] .912-.918: festival cut + festival rate + KPI real data + KPI documents on server: SQL (fresh DB test_kp2 · README 1-16 · inventory vs Reference/live_inventory_915.json) + client (Chromium + WebKit) + negative + retired files ==="
+echo "=== [18/18] .912-.919: festival cut + festival rate + KPI real data + KPI documents on server: SQL (fresh DB test_kp2 · README 1-16 · inventory vs Reference/live_inventory_915.json) + client (Chromium + WebKit) + negative + retired files ==="
 for f in "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${REF_TEST_DIR}/test_kpi_p2.sql" "${REF_TEST_DIR}/../Reference/live_inventory_915.json"; do require_file "$f"; done
 OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_kpi_p2_install.sh" >&2; exit 1; }
 echo "$OUT"
@@ -406,6 +406,7 @@ for f in jszip@3.10.1/dist/jszip.min.js html2canvas@1.4.1/dist/html2canvas.min.j
   [ -s "/tmp/${f##*/}" ] || curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$f" -o "/tmp/${f##*/}" || { echo "FAIL: cannot fetch $f" >&2; exit 1; }
 done
 run_client_915 test_918_kpi_files.py "ALL KPI-918 CASES PASSED" "K918_FAIL"
+run_client_915 test_919_kpi_shared.py "ALL KPI-919 CASES PASSED" "K919_FAIL"
 require_file "${REF_TEST_DIR}/test_918_bridge_kpi.js"
 OUT=$(node "${REF_TEST_DIR}/test_918_bridge_kpi.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_918_bridge_kpi.js" >&2; exit 1; }
 echo "$OUT"; echo "$OUT" | grep -q "ALL BRIDGE-918 CASES PASSED" || { echo "FAIL: test_918_bridge_kpi.js (missing PASS line)" >&2; exit 1; }
@@ -414,4 +415,4 @@ grep -q "B918_FAIL B3" /tmp/b918_neg.log || { cat /tmp/b918_neg.log; echo "FAIL:
 echo "NEGATIVE OK: bridge-918 test fails on v2.4"
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 SUITES COMPLETED SUCCESSFULLY"
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 SUITES COMPLETED SUCCESSFULLY"
