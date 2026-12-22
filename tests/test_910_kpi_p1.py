@@ -80,10 +80,11 @@ with sync_playwright() as p:
         pg.close()
         pg = page('owner')
         b1 = pg.evaluate("() => kpiP1WfActs('sepsis', { status: 'approved', version_no: 1, data_changed_after_approve: true }, false).join('')")
+        # .917: sepsis has no central destination → finished at approval
         b2 = pg.evaluate("() => kpiP1WfActs('sepsis', { status: 'approved', version_no: 1 }, false).map(h => (h.match(/data-k=\"([^\"]+)\"/) || [])[1])")
         print(f'[{eng}] K5 owner changed={("ส่งใหม่ v2" in b1)} approved={b2}')
         if 'ส่งใหม่ v2' not in b1 or 'p1-sent' in b1: F(f'K5 {eng} owner changed doc must resubmit')
-        if b2 != ['p1-sent']: F(f'K5 {eng} owner approved {b2}')
+        if b2 != []: F(f'K5 {eng} owner approved {b2}')
         # K9
         pg.evaluate("() => { kpiP1State.fixRequests = [{ id: 1, perm_key: 'sepsis', status: 'open', case_id: 'c1', target_nurse: window.__ids.a, note: 'n' }]; window.__err = ''; const _o = Swal.fire.bind(Swal); Swal.fire = o => { if (o && o.html && /แจ้งแก้/.test(String(o.html))) window.__err = String(o.html); return _o(o); }; }")
         pg.evaluate("async () => { const el = document.createElement('button'); el.dataset.pk = 'sepsis'; window.kpiP1EnsureDriveEmail = async () => true; await kpiP1HandleAction('p1-submit', el); }")
