@@ -18,10 +18,10 @@ check_repo() {
     return 1
   fi
 
-  # G2: audit.yml without the 2 allowed steps (AF-05, .892) must match base 7e3fc19 (AF-05 · Reviewer) sha256
+  # G2: audit.yml without the 2 allowed steps (AF-05, .892) must match base 7e3fc19 (AF-05 · Reviewer) sha256 · 23/12/69 Mac job on macos-26-intel (Reviewer)
   local ay_sha
   ay_sha="$(cd "$dir" && awk -v n1="      - name: Negative bug-catching test (AF-05 back-office per-IP limit against before-live and shared-key mutant)" -v n2="      - name: Negative bug-catching test (.892 reset card against Reference/index_891_a949b3b.html)" '/^      - name: /{skip=($0==n1||$0==n2)} /^  [a-z]/{skip=0} !skip' .github/workflows/audit.yml | sha256sum | awk '{print $1}')"
-  if [ "$ay_sha" != "cfaafbe6ffc62074affd51c3c7ed63b579080404b035d7e7590eca032d1107ad" ]; then
+  if [ "$ay_sha" != "939d8a2021051f4871302e6c576cd770a80ce051df01d7be71e604bcfe0c4d4c" ]; then
     echo "PROTECTED_FAIL audit.yml"
     return 1
   fi
