@@ -27,7 +27,7 @@
 | 17 | `part1_kpi_p3_2569-12.sql` | ล้างข้อมูล/สถานะ KPI ที่กดผิด เฉพาะแอดมินหอ กู้คืนได้ 30 วัน (.923) · รองหัวหน้าใช้สิทธิ์ KPI เท่าพยาบาล · ตัวชี้วัด Stroke ไม่นับรายที่ยังไม่ลงค่า · ยอดรวมหอของ HAPI (.924) |
 | 18 | `part1_kpi_p4_2569-12.sql` | คืนเคสโอนชั่วคราวที่ครบกำหนดทุก 5 นาทีด้วย pg_cron · ผูก PDF บน Drive กับสำเนาที่อนุมัติ · ตัวชี้วัด Stroke ไม่นับค่าจำหน่ายของรายที่เสียชีวิต / Refer / หนีกลับ (.925) · ย้อนกลับ `Reference/rollback_part1_kpi_p4.sql` |
 
-หลังติดตั้ง: แทน `__REF7__` ในฟังก์ชัน `login_email` ด้วยโดเมนอีเมลระบบของหน่วยงาน · Deploy Edge Function `admin-reset-password.ts` (ปิด Verify JWT)
+หลังติดตั้ง: แทน `__REF7__` ในฟังก์ชัน `login_email` ด้วยโดเมนอีเมลระบบของหน่วยงาน · Deploy Edge Function `admin-reset-password.ts` และ `kpi-drive-relay.ts` (ปิด Verify JWT ทั้งคู่ · ตรวจสิทธิ์ในฟังก์ชัน)
 
 CI พิสูจน์ลำดับนี้ทุก commit: `tests/test_af04_full_install.sh` ติดตั้งข้อ 1–13 แล้วเทียบโครงสร้าง 9 หมวดกับ `Reference/live_inventory_891.json` · `tests/test_kpi_p1_install.sh` ติดตั้งครบข้อ 1–15 แล้วเทียบกับ `Reference/live_inventory_910.json` · `tests/test_kpi_p2_install.sh` ติดตั้งข้อ 1–16 แล้วเทียบกับ `Reference/live_inventory_915.json` · `tests/test_kpi_p3_install.sh` และ `tests/test_kpi_p4_install.sh` ติดตั้งข้อ 17 และ 18 ต่อจากนั้น (snapshot สร้างด้วย `tests/inventory_public.sql`)
 
@@ -40,6 +40,8 @@ CI พิสูจน์ลำดับนี้ทุก commit: `tests/test_af
 ## ตัวเชื่อม Drive
 
 `AppsScript/gdrive_bridge.gs` (v2.6) · ใช้ deployment เดียว
+
+`kpi-drive-relay.ts` (.926): ให้เครื่องผู้รับผิดชอบเอกสาร KPI อัปเดตไฟล์ใน `FILE KPI <ปีงบ>` ได้ทันที เฉพาะเอกสารของตัวเอง · รหัส Drive อยู่ฝั่งเซิร์ฟเวอร์เท่านั้น · ปิดใช้ได้ด้วยการลบฟังก์ชันนี้ (ระบบกลับไปให้เครื่องหัวหน้าซิงก์ตามเดิม)
 
 ## ชุดทดสอบ
 
