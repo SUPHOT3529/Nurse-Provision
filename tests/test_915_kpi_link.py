@@ -79,7 +79,7 @@ with sync_playwright() as p:
         C(E + 'L7 device clean', pg.evaluate(LS), []); pg.context.close()
 
         pg = page('owner', seed={}); pg.evaluate(LOAD); pg.evaluate(REG)
-        C(E + 'L8 stat', pg.evaluate("() => { const x = kpiDocAutoStatMonth(2570, 1); return [x.dead, x.refTotal, x.abscond, x.against]; }"), [1, 1, 1, 0])
+        C(E + 'L8 stat', pg.evaluate("() => { const x = kpiDocStatEffMonth({}); return [x.dead, x.refEr, x.abscond, x.against, x.total, x.bedDays]; }"), [''] * 6)   # .924: ward statistics are typed, never filled from the registry
         C(E + 'L8 dm', pg.evaluate("() => { const x = kpiDocDmAutoMonth(2570, 1); return [x.admitTotal, x.newAdmit, x.admHypo, x.reHypo, x.refHypo, x.dead]; }"), [1, 1, 1, 1, 1, 0])
         C(E + 'L8 pc', pg.evaluate("() => { const x = kpiDocAutoPcMonth(2570, 1); return [x.cancer, x.acp, x.painMod, x.painOpioid, x.allOpioid]; }"), [1, 1, 1, 1, 1])
         pg.evaluate("async () => { kpiDocYmApply(kpiYm); await kpiDocSepsisPullFromDb(); await kpiDocPhlebitisPullFromDb(); }"); pg.clock.run_for(500)

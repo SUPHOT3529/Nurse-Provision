@@ -48,10 +48,10 @@ with sync_playwright() as p:
         C(E + 'D3 trend', pg.evaluate("() => kdYmN(kpiYm, 4).map(y => { const m = kpiP1MonDisc(y); return [m.need, m.pct == null ? null : Math.round(m.pct), m.dcPct]; })"), [[0, None, None], [0, None, None], [2, 50, 50], [3, 67, 100]])
         C(E + 'D4 census', pg.evaluate("() => kpiP1DayCensus(kpiYm).map(x => x.v)"), [1] * 4 + [3] * 5 + [2] * 11)
         t = pg.evaluate(TXT); C(E + 'D2 text', [x for x in ('2/3', '67%', 'เกิดใหม่ 1 ราย', 'แผลใหม่ 1', 'ยังไม่ลง HAI, Risk E-I, Fall/Med') if x not in t], [])
-        # pdays Feb: case1 20 + case2 5 + case3 16 = 41 → 1/41*1000 = 24.39
-        C(E + 'D2 rate', '24.39' in t, True)
+        # .924: the registry holds tracked cases only → no rate until the ward's bed days are entered
+        C(E + 'D2 rate not from registry', '24.39' in t, False)
         pg.evaluate("() => { const d = kpiDocStore(), w = kpiDocIcWard(d) || (d.icDept = 'W'); d.icDept = w; d.icByDept = { [w]: { '2570': { '2': { dc: 5, days: 90, hai: 2 } } } }; state.orgInfo.kpiDocs = d; }"); draw(pg)
-        t = pg.evaluate(TXT); C(E + 'D8', ['3 ครั้ง' in t, 'ยังไม่ลง Risk E-I, Fall/Med' in t], [True, True])
+        t = pg.evaluate(TXT); C(E + 'D2 rate from ward bed days 1/90', '11.11' in t, True); C(E + 'D8', ['3 ครั้ง' in t, 'ยังไม่ลง Risk E-I, Fall/Med' in t], [True, True])
         C(E + 'D5 entry', pg.evaluate("() => [document.querySelectorAll('[data-k=\"dz-mode\"],[data-v=\"sum\"]').length, typeof kpiSumHTML]"), [0, 'undefined'])
         pg.evaluate("() => { kpiView = 'sum'; }"); draw(pg); C(E + 'D5 redirect', pg.evaluate("() => kpiView"), 'dash')
         pg.locator('[data-k="p1-sumfold"]').click(); pg.clock.run_for(600); C(E + 'D5 fold', pg.locator('.ksum-card').count() >= 9, True)
@@ -62,8 +62,8 @@ with sync_playwright() as p:
             pg.set_viewport_size({'width': w, 'height': 860}); pg.clock.run_for(400); draw(pg)
             C(E + f'D9 {w}', pg.evaluate("() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('#kpiWrap .kp1-box')].every(b => b.scrollWidth <= b.clientWidth + 1)]"), [True, True]); shot(pg, f'data_{w}')
         pg.evaluate("async () => { kpiP1State.spYearly = [{ fy_be: 2570, metrics_json: { stroke_caremap: '95%' } }]; await kpiP1HandleAction('p1-sp-save', document.createElement('i')); }")
-        # fiscal year: pdays Jan case4 5 + case5 5 + Feb 41 = 51 → 19.61 · 1 STEMI without EKG time → 0
-        C(E + 'D7 real', pg.evaluate("() => { const m = __up[0][1].metrics_json; return [m.hapi, m.ind.hapi, m.stroke_caremap, 'mr_audit' in m]; }"), [19.61, 19.61, '95%', False])
+        # .924 fiscal year: ward bed days entered = 90 (Feb) → 11.11 · 1 STEMI without EKG time → 0
+        C(E + 'D7 real', pg.evaluate("() => { const m = __up[0][1].metrics_json; return [m.hapi, m.ind.hapi, m.stroke_caremap, 'mr_audit' in m]; }"), [11.11, 11.11, '95%', False])
         C(E + 'errors head', pg.errs, []); pg.close()
         pg = page('nurse'); pg.evaluate(DATA); pg.evaluate("""() => { kpiRows = kpiRows.filter(r => r.nurse_id === __n[0]); kpiView = 'dash'; kpiGv = 'all'; kpiWardSumGet = () => ({ bento: { active: 9, adm: 4, dc: 2, noMon: 3 }, daily: { done: 6, need: 9, pct: 66.7 },
           pi: { N: 4, active: 9, risk: 0, watched: 0, prevent: 0, newIn: 0, severe: 0, pdays: 100, rate: 0, endedN: 0, endedOk: 0, endedNew: 0 }, counts: { byDz: { _stroke: 5, _stemi: 1 } } }); }"""); draw(pg)

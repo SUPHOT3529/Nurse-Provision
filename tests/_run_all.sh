@@ -380,6 +380,15 @@ for f in Kpi_Phase1_Workflow_2569_12.sql Kpi_Owner_Self_Email_2569_12.sql Test_K
   grep -q "KPI_FILE_RETIRED: $f" /tmp/kp2_old.log || { cat /tmp/kp2_old.log; echo "FAIL: retired file $f failed for another reason" >&2; exit 1; }
   echo "RETIRED OK: $f"
 done
+for f in "${REF_TEST_DIR}/test_kpi_p3_install.sh" "${REF_TEST_DIR}/test_kpi_p3.sql"; do require_file "$f"; done   # .923
+OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p3_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_kpi_p3_install.sh" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL KPI-P3 INSTALL CASES PASSED" || { echo "FAIL: test_kpi_p3_install.sh (missing PASS line)" >&2; exit 1; }
+if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p3_install.sh" "${DATABASE_URL}" --omit-p3 > /tmp/kp3_neg.log 2>&1; then
+  cat /tmp/kp3_neg.log; echo "FAIL: negative KPI-P3 SQL (p3 omitted) did not fail" >&2; exit 1
+fi
+grep -q "FAIL: test_kpi_p3.sql" /tmp/kp3_neg.log || { cat /tmp/kp3_neg.log; echo "FAIL: negative KPI-P3 SQL failed for another reason" >&2; exit 1; }
+echo "NEGATIVE OK: KPI-P3 SQL test fails without part1_kpi_p3_2569-12.sql"
 if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${DATABASE_URL}" --omit-p2 > /tmp/kp2_neg.log 2>&1; then
   cat /tmp/kp2_neg.log; echo "FAIL: negative KPI-P2 SQL (p2 omitted) did not fail" >&2; exit 1
 fi
@@ -409,6 +418,9 @@ run_client_915 test_918_kpi_files.py "ALL KPI-918 CASES PASSED" "K918_FAIL"
 run_client_915 test_919_kpi_shared.py "ALL KPI-919 CASES PASSED" "K919_FAIL"
 run_client_915 test_920_kpi_smooth.py "ALL KPI-920 CASES PASSED" "K920_FAIL"
 run_client_915 test_921_kpi_todo.py "ALL KPI-921 CASES PASSED" "K921_FAIL"
+run_client_915 test_922_kpi_sim.py "ALL KPI-922 CASES PASSED" "K922_FAIL"
+run_client_915 test_923_kpi_admin.py "ALL KPI-923 CASES PASSED" "K923_FAIL"
+run_client_915 test_924_ward_total.py "ALL KPI-924 CASES PASSED" "K924_FAIL"
 require_file "${REF_TEST_DIR}/test_918_bridge_kpi.js"
 OUT=$(node "${REF_TEST_DIR}/test_918_bridge_kpi.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_918_bridge_kpi.js" >&2; exit 1; }
 echo "$OUT"; echo "$OUT" | grep -q "ALL BRIDGE-918 CASES PASSED" || { echo "FAIL: test_918_bridge_kpi.js (missing PASS line)" >&2; exit 1; }
@@ -417,4 +429,4 @@ grep -q "B918_FAIL B3" /tmp/b918_neg.log || { cat /tmp/b918_neg.log; echo "FAIL:
 echo "NEGATIVE OK: bridge-918 test fails on v2.4"
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 SUITES COMPLETED SUCCESSFULLY"
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 / .922 / .923 / .924 SUITES COMPLETED SUCCESSFULLY"

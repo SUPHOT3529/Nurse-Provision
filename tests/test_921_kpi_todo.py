@@ -29,6 +29,10 @@ with sync_playwright() as p:
             pg.goto('file://' + path); pg.wait_for_timeout(1500)
             if not pg.evaluate("() => typeof kpiTodoList === 'function'"): return None
             pg.evaluate(SETUP, [role, False, {}]); pg.evaluate(DATA); return pg
+        def gone(pg):   # WebKit ends the closing animation later than Chromium: wait until the dialog has really gone
+            for _ in range(60):
+                if not pg.evaluate("() => Swal.isVisible()"): return
+                pg.clock.run_for(100); pg.wait_for_timeout(100)
         def end(pg, n): C(E + n + ' errors', pg.errs, []); pg.context.close()
         pg = page()
         if not pg: print('K921_FAIL no KPI to-do list in this build'); fails.append('T0'); break
@@ -38,7 +42,7 @@ with sync_playwright() as p:
           [['pc|อีก 1 วัน', 'phlebitis|อีก 1 วัน', 'ic|อีก 1 วัน'], ['phlebitis|อีก 1 วัน', 'ic|เลยกำหนด 2 วัน'], ['ส่งหัวหน้า 15 ม.ค. 70', 'ส่งหัวหน้า 2 ม.ค. 70 · ส่วนกลาง 10 ม.ค. 70']])
         # T4/T5: waits behind another dialog, then once only
         pg.evaluate("() => { switchTab('dashboard'); const g = document.getElementById('authGate'), c = g.className; g.style.display = ''; g.className = ''; window.__gate = kpiTodoPop(); g.className = c; g.style.display = 'none'; Swal.fire('x'); kpiTodo.pop = true; kpiTodoDue(); }"); C(E + 'T4 waits', pg.evaluate("() => [__gate, kpiTodo.pop, Swal.getTitle().textContent]"), [False, True, 'x'])
-        pg.evaluate("() => Swal.close()"); pg.clock.run_for(1500); pg.wait_for_timeout(600); pg.evaluate("() => kpiTodoDue()"); pg.clock.run_for(500)
+        pg.evaluate("() => Swal.close()"); pg.clock.run_for(1500); pg.wait_for_timeout(600); gone(pg); pg.evaluate("() => kpiTodoDue()"); pg.clock.run_for(500)
         C(E + 'T4 popup', pg.evaluate("() => [kpiTodo.pop, Swal.getTitle().textContent, document.querySelectorAll('.kp1-pop .kp1-todo-item').length, document.querySelector('.kp1-pop').textContent.includes('ค้างประเมิน')]"), [False, '📌 งาน KPI ของคุณ 8 รายการ', 6, False])
         C(E + 'T5', pg.evaluate("() => ['badgeKpi', 'mBadgeKpi'].map(i => document.getElementById(i).textContent + document.getElementById(i).style.display)"), ['9', '9'])
         C(E + 'T10 popup', pg.evaluate(FIT), True)
@@ -46,7 +50,7 @@ with sync_playwright() as p:
         # T7: open the document of that month from the popup
         pg.click('.kp1-pop [data-pk="no"]'); pg.clock.run_for(2000); pg.wait_for_timeout(300)
         C(E + 'T7 doc', pg.evaluate("() => { const c = document.querySelector('#kpiWrap .kp1-dcard[data-doc=\"no\"]'), r = c && c.getBoundingClientRect(); return [curTabName, kpiView, kpiYm.yBE + '-' + kpiYm.m, !!r && r.top >= 0 && r.bottom <= innerHeight]; }"), ['kpi', 'docs', '2569-12', True])
-        pg.evaluate("() => { kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500); C(E + 'T4 once', pg.evaluate("() => [kpiTodo.pop, Swal.isVisible()]"), [False, False])
+        gone(pg); pg.evaluate("() => { kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500); C(E + 'T4 once', pg.evaluate("() => [kpiTodo.pop, Swal.isVisible()]"), [False, False])
         pg.evaluate("() => { kpiP1State.fixRequests[0].updated_at = 'again'; kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500); C(E + 'T4 sent back', pg.evaluate("() => Swal.getTitle().textContent"), '📌 งาน KPI ของคุณ 1 รายการ')
         pg.click('.kp1-pop [data-k="p1-td"]'); pg.clock.run_for(2000); pg.wait_for_timeout(300); C(E + 'T7 case', pg.evaluate("() => [!!document.querySelector('.swal2-popup, .kpi-sheet, #kpiWrap form, #kpiWrap [data-k=\"reg-close\"]') || kpiView]"), [True])
         end(pg, 'owner')
