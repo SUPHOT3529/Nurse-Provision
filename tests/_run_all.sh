@@ -369,7 +369,7 @@ grep -q "F911_FAIL F2" /tmp/f911_neg.log || { cat /tmp/f911_neg.log; echo "FAIL:
 echo "NEGATIVE OK: festival range test fails on Reference/index_908_43c1e75.html"
 
 echo ""
-echo "=== [18/18] .912-.925: festival cut + festival rate + KPI real data + KPI documents on server: SQL (fresh DB test_kp2 · README 1-16 · inventory vs Reference/live_inventory_915.json) + client (Chromium + WebKit) + negative + retired files ==="
+echo "=== [18/18] .912-.926: festival cut + festival rate + KPI real data + KPI documents on server: SQL (fresh DB test_kp2 · README 1-16 · inventory vs Reference/live_inventory_915.json) + client (Chromium + WebKit) + negative + retired files ==="
 for f in "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${REF_TEST_DIR}/test_kpi_p2.sql" "${REF_TEST_DIR}/../Reference/live_inventory_915.json"; do require_file "$f"; done
 OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_kpi_p2_install.sh" >&2; exit 1; }
 echo "$OUT"
@@ -432,6 +432,16 @@ run_client_915 test_922_kpi_sim.py "ALL KPI-922 CASES PASSED" "K922_FAIL"
 run_client_915 test_923_kpi_admin.py "ALL KPI-923 CASES PASSED" "K923_FAIL"
 run_client_915 test_924_ward_total.py "ALL KPI-924 CASES PASSED" "K924_FAIL"
 run_client_915 test_925_kpi_required.py "ALL KPI-925 CASES PASSED" "K925_FAIL"
+run_client_915 test_926_kpi_relay.py "ALL KPI-926 CASES PASSED" "K926_FAIL"
+for f in "${REF_TEST_DIR}/test_926_relay.js" "${SQL_DIR}/kpi-drive-relay.ts"; do require_file "$f"; done   # .926
+OUT=$(RELAY_TS="${SQL_DIR}/kpi-drive-relay.ts" node "${REF_TEST_DIR}/test_926_relay.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_926_relay.js" >&2; exit 1; }
+echo "$OUT"; echo "$OUT" | grep -q "ALL RELAY-926 CASES PASSED" || { echo "FAIL: test_926_relay.js (missing PASS line)" >&2; exit 1; }
+for m in 's/if (!own) return/if (false) return/' 's/if ((same/if (false \&\& (same/' 's/me.active !== true/false/'; do   # mutants: owner check · other document · inactive account
+  sed "$m" "${SQL_DIR}/kpi-drive-relay.ts" > /tmp/relay_mut.ts; cmp -s /tmp/relay_mut.ts "${SQL_DIR}/kpi-drive-relay.ts" && { echo "FAIL: relay mutant not applied: $m" >&2; exit 1; }
+  if RELAY_TS=/tmp/relay_mut.ts node "${REF_TEST_DIR}/test_926_relay.js" > /tmp/r926_neg.log 2>&1; then echo "FAIL: relay mutant passed: $m" >&2; exit 1; fi
+  grep -q "Y926_FAIL" /tmp/r926_neg.log || { cat /tmp/r926_neg.log; echo "FAIL: relay mutant failed for another reason" >&2; exit 1; }
+done
+echo "NEGATIVE OK: relay-926 test catches 3 mutants"
 require_file "${REF_TEST_DIR}/test_918_bridge_kpi.js"
 OUT=$(node "${REF_TEST_DIR}/test_918_bridge_kpi.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_918_bridge_kpi.js" >&2; exit 1; }
 echo "$OUT"; echo "$OUT" | grep -q "ALL BRIDGE-918 CASES PASSED" || { echo "FAIL: test_918_bridge_kpi.js (missing PASS line)" >&2; exit 1; }
@@ -440,4 +450,4 @@ grep -q "B918_FAIL B3" /tmp/b918_neg.log || { cat /tmp/b918_neg.log; echo "FAIL:
 echo "NEGATIVE OK: bridge-918 test fails on v2.4"
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 / .922 / .923 / .924 / .925 SUITES COMPLETED SUCCESSFULLY"
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 / .922 / .923 / .924 / .925 / .926 SUITES COMPLETED SUCCESSFULLY"
