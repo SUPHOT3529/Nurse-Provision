@@ -458,6 +458,9 @@ run_client_915 test_928_admin_roles.py "ALL KPI-928 CASES PASSED" "K928_FAIL"
 run_client_915 test_929_switches.py "ALL UI-929 CASES PASSED" "W929_FAIL"
 run_client_915 test_930_sheet_dialog.py "ALL DLG-930 CASES PASSED" "D930_FAIL"
 run_client_915 test_931_leak.py "ALL LEAK-931 CASES PASSED" "L931_FAIL"
+run_client_915 test_932_subtabs.py "ALL UI-932 CASES PASSED" "J932_FAIL"
+run_client_915 test_933_files.py "ALL KPI-933 CASES PASSED" "I933_FAIL"
+run_client_915 test_934_person.py "ALL KPI-934 CASES PASSED" "S934_FAIL"
 for f in "${REF_TEST_DIR}/test_926_relay.js" "${SQL_DIR}/kpi-drive-relay.ts"; do require_file "$f"; done   # .926
 OUT=$(RELAY_TS="${SQL_DIR}/kpi-drive-relay.ts" node "${REF_TEST_DIR}/test_926_relay.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_926_relay.js" >&2; exit 1; }
 echo "$OUT"; echo "$OUT" | grep -q "ALL RELAY-926 CASES PASSED" || { echo "FAIL: test_926_relay.js (missing PASS line)" >&2; exit 1; }
@@ -484,4 +487,4 @@ grep -q "B918_FAIL B3" /tmp/b918_neg.log || { cat /tmp/b918_neg.log; echo "FAIL:
 echo "NEGATIVE OK: bridge-918 test fails on v2.4"
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 / .922 / .923 / .924 / .925 / .926 / .927 / .928 / .929 / .930 / .931 SUITES COMPLETED SUCCESSFULLY"
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 / .922 / .923 / .924 / .925 / .926 / .927 / .928 / .929 / .930 / .931 / .932 / .933 / .934 SUITES COMPLETED SUCCESSFULLY"

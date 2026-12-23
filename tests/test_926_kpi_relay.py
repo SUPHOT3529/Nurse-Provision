@@ -47,6 +47,6 @@ with sync_playwright() as p:
         C(E + 'Z4', pg.evaluate("async () => { __W = []; __re = [404, '']; __rl = []; await kpiFsRun(true); const n = __rl.length; await kpiFsRun(true); return [n, __rl.length, kpiFsCan()]; }"), [1, 1, False])
         C(E + 'owner errors', pg.errs, []); pg.context.close()
         pg = page('nurse'); C(E + 'Z5 nurse', [pg.evaluate("() => kpiFsCan()"), pg.evaluate(RUN, True)], [False, [0, 0]]); pg.context.close()
-        pg = page('head', False); n = pg.evaluate("async () => { let r = 0; supabaseClient.functions = { invoke: async () => { r++; } }; __up = []; await kpiFsRun(true); return [r, __up.length > 40, kpiFs.err]; }"); C(E + 'Z6', n, [0, True, '']); C(E + 'head errors', pg.errs, []); br.close()
+        pg = page('head', False); n = pg.evaluate("async () => { let r = 0; kpiP1State.subsOk = true; kpiTodoPop = () => {}; supabaseClient.functions = { invoke: async () => { r++; } }; __up = []; await kpiFsRun(true); return [r, __up.length > 40, kpiFs.err]; }"); C(E + 'Z6', n, [0, True, '']); C(E + 'head errors', pg.errs, []); br.close()
 if fails: raise SystemExit('FAILED: ' + ', '.join(fails))
 print('ALL KPI-926 CASES PASSED')

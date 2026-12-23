@@ -25,7 +25,7 @@ PREP = r"""() => { state.orgInfo.ward = 'หอผู้ป่วยอายุ
     __up.push(b.filename); __D[b.filename] = b; __W = __W.filter(x => !(x.filename === b.filename && x.category === b.category)).concat({ filename: b.filename, note: b.note, category: b.category, drive_url: 'https://drive.example.local/' + encodeURIComponent(b.filename), updated_at: '2027-01-20T03:00:00Z' });
     return J({ ok: true, name: b.filename, fileId: 'x', url: 'https://drive.example.local/x', folderUrl: 'https://drive.example.local/folder', supabaseSynced: true }); };
   const P = (id, d, dz, x) => Object.assign({ id, an: 'AN' + id, hn: 'HN' + id, pt_name: 'ผู้ป่วย' + id, admit_date: d, nurse_id: __n[0], diseases: dz, hapi: {}, braden: 12, bi: 20 }, x);
-  kpiRows = [P('1', '2026-12-03', ['_stroke'], { discharge_date: '2026-12-20', new_status: 'เกิด', new_date: '2026-12-10', new_stage: '2' }), P('2', '2027-01-04', ['_stemi'])]; kpiYm = { yBE: 2570, m: 3 }; kpiPeriod = { mode: 'q2', day: '', from: '', to: '' }; kpiDocYmApply(kpiYm); }"""
+  kpiRows = [P('1', '2026-12-03', ['_stroke'], { discharge_date: '2026-12-20', new_status: 'เกิด', new_date: '2026-12-10', new_stage: '2' }), P('2', '2027-01-04', ['_stemi'])]; kpiYm = { yBE: 2570, m: 3 }; kpiPeriod = { mode: 'q2', day: '', from: '', to: '' }; kpiDocYmApply(kpiYm); kpiP1State.subsOk = true; kpiTodoPop = () => {}; }"""
 SEED = {'sepsis': {'v': '1', 'data': {'sepsis': {'2569-12': [{'name': 'เคสธันวา', 'hn': '1'}], '2570-01': [{'name': 'เคสมกรา', 'hn': '2'}]}}}, 'dm': {'v': '1', 'data': {'dm': {'2570': {'12': {'admitTotal': 7}}}}}, 'no': {'v': '1', 'data': {'no': {'2570': {'12': {'med': 3}}}}}}
 RUN = "async f => { __up = []; await kpiFsRun(f); return __up.length; }"
 def text(b64):
@@ -53,7 +53,7 @@ with sync_playwright() as p:
         C(E + 'D1 errors', [pg.evaluate("() => kpiFs.err"), [x for x in L if x.get('err')]], ['', []])
         C(E + 'D1 all uploaded, unique, one folder', [n == len(L), len(set(names)) == len(names), pg.evaluate("() => [...new Set(Object.values(__D).map(b => b.category + '|' + b.periodYm))]")], [True, True, ['FILE KPI 2570|null']])
         C(E + 'D1 every document has files', pg.evaluate("() => KPI_P1_DOCS.map(d => d.key).filter(k => !['xlsx', 'docx'].some(x => kpiFs.list.some(f => f.pk === k && f.fn.endsWith(x))) || !kpiFs.list.some(f => f.pk === k && f.fn.endsWith('.pdf')))"), [])
-        C(E + 'D1 count', [len([x for x in names if x.endswith(e)]) for e in ('.xlsx', '.docx', '.pdf')], [20, 6, 41])
+        C(E + 'D1 count', [len([x for x in names if x.endswith(e)]) for e in ('.xlsx', '.docx', '.pdf')], [21, 6, 41])
         C(E + 'D4', pg.evaluate("() => [[...new Set(__ym)], JSON.stringify([kpiYm, kpiPeriod.mode, kpiDocDmM]), __sw, __dk, __log.filter(x => x[0] === 'kpi_doc_data_save').length]"), [['[{"yBE":2570,"m":3},"q2",3]'], '[{"yBE":2570,"m":3},"q2",3]', 0, 0, 0])
         D = pg.evaluate("() => Object.fromEntries(Object.entries(__D).map(([k, b]) => [k, b.dataBase64]))")
         s12, s1 = text(D['Sepsis_Form_ธันวาคม_2569.docx']), text(D['Sepsis_Form_มกราคม_2570.docx'])
