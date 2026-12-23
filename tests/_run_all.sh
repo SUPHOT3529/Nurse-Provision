@@ -369,7 +369,7 @@ grep -q "F911_FAIL F2" /tmp/f911_neg.log || { cat /tmp/f911_neg.log; echo "FAIL:
 echo "NEGATIVE OK: festival range test fails on Reference/index_908_43c1e75.html"
 
 echo ""
-echo "=== [18/18] .912-.927: festival cut + festival rate + KPI real data + KPI documents on server: SQL (fresh DB test_kp2 · README 1-16 · inventory vs Reference/live_inventory_915.json) + client (Chromium + WebKit) + negative + retired files ==="
+echo "=== [18/18] .912-.928: festival cut + festival rate + KPI real data + KPI documents on server: SQL (fresh DB test_kp2 · README 1-16 · inventory vs Reference/live_inventory_915.json) + client (Chromium + WebKit) + negative + retired files ==="
 for f in "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${REF_TEST_DIR}/test_kpi_p2.sql" "${REF_TEST_DIR}/../Reference/live_inventory_915.json"; do require_file "$f"; done
 OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_kpi_p2_install.sh" >&2; exit 1; }
 echo "$OUT"
@@ -399,6 +399,16 @@ if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p4_install.sh" "${DATABAS
 fi
 grep -q "FAIL: test_kpi_p4.sql" /tmp/kp4_neg.log || { cat /tmp/kp4_neg.log; echo "FAIL: negative KPI-P4 SQL failed for another reason" >&2; exit 1; }
 echo "NEGATIVE OK: KPI-P4 SQL test fails without part1_kpi_p4_2569-12.sql"
+SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p4_install.sh" "${DATABASE_URL}" > /tmp/kp4_again.log 2>&1 || { cat /tmp/kp4_again.log; echo "FAIL: test_kpi_p4_install.sh (second run)" >&2; exit 1; }   # .928: test_kp4 is the base of p5
+for f in "${REF_TEST_DIR}/test_kpi_p5_install.sh" "${REF_TEST_DIR}/test_kpi_p5.sql" "${REF_TEST_DIR}/../Reference/rollback_part1_kpi_p5.sql"; do require_file "$f"; done   # .928
+OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p5_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_kpi_p5_install.sh" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL KPI-P5 INSTALL CASES PASSED" || { echo "FAIL: test_kpi_p5_install.sh (missing PASS line)" >&2; exit 1; }
+if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p5_install.sh" "${DATABASE_URL}" --omit-p5 > /tmp/kp5_neg.log 2>&1; then
+  cat /tmp/kp5_neg.log; echo "FAIL: negative KPI-P5 SQL (p5 omitted) did not fail" >&2; exit 1
+fi
+grep -q "FAIL: test_kpi_p5.sql" /tmp/kp5_neg.log || { cat /tmp/kp5_neg.log; echo "FAIL: negative KPI-P5 SQL failed for another reason" >&2; exit 1; }
+echo "NEGATIVE OK: KPI-P5 SQL test fails without part1_kpi_p5_2569-12.sql"
 if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${DATABASE_URL}" --omit-p2 > /tmp/kp2_neg.log 2>&1; then
   cat /tmp/kp2_neg.log; echo "FAIL: negative KPI-P2 SQL (p2 omitted) did not fail" >&2; exit 1
 fi
@@ -434,6 +444,7 @@ run_client_915 test_924_ward_total.py "ALL KPI-924 CASES PASSED" "K924_FAIL"
 run_client_915 test_925_kpi_required.py "ALL KPI-925 CASES PASSED" "K925_FAIL"
 run_client_915 test_926_kpi_relay.py "ALL KPI-926 CASES PASSED" "K926_FAIL"
 run_client_915 test_927_mobile_update.py "ALL UI-927 CASES PASSED" "U927_FAIL"
+run_client_915 test_928_admin_roles.py "ALL KPI-928 CASES PASSED" "K928_FAIL"
 for f in "${REF_TEST_DIR}/test_926_relay.js" "${SQL_DIR}/kpi-drive-relay.ts"; do require_file "$f"; done   # .926
 OUT=$(RELAY_TS="${SQL_DIR}/kpi-drive-relay.ts" node "${REF_TEST_DIR}/test_926_relay.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_926_relay.js" >&2; exit 1; }
 echo "$OUT"; echo "$OUT" | grep -q "ALL RELAY-926 CASES PASSED" || { echo "FAIL: test_926_relay.js (missing PASS line)" >&2; exit 1; }
@@ -451,4 +462,4 @@ grep -q "B918_FAIL B3" /tmp/b918_neg.log || { cat /tmp/b918_neg.log; echo "FAIL:
 echo "NEGATIVE OK: bridge-918 test fails on v2.4"
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 / .922 / .923 / .924 / .925 / .926 / .927 SUITES COMPLETED SUCCESSFULLY"
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 / .922 / .923 / .924 / .925 / .926 / .927 / .928 SUITES COMPLETED SUCCESSFULLY"
