@@ -13,7 +13,7 @@ def C(n, got, exp):
     print(f'{n} {got}')
     if got != exp: fails.append(n); print(f'J932_FAIL {n} expected {exp}')
 NAME = "() => [...document.querySelectorAll('[role=tablist] [data-k=view][data-v=all] .kl')].filter(e => e.offsetWidth).map(e => { const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), b = e.closest('button').getBoundingClientRect(); return [e.innerText, new Set([...r.getClientRects()].map(x => Math.round(x.top))).size, t.left >= b.left - 1 && t.right <= b.right + 1]; })"
-ROW = "q => { const h = [...document.querySelectorAll(q)].find(e => e.offsetWidth), H = h.getBoundingClientRect(), L = [...h.querySelectorAll('.sh-ttl, .kp1-role-pill, .kpi-act, .kpi-act button, small, .kpi-b')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect()), y = L.map(r => r.top + r.height / 2); return [Math.max(...y) - Math.min(...y) < 6, L.every(r => r.left >= H.left - 1 && r.right <= H.right + 1), document.documentElement.scrollWidth <= innerWidth && H.right <= innerWidth]; }"
+ROW = "q => { const h = [...document.querySelectorAll(q)].find(e => e.offsetWidth), H = h.getBoundingClientRect(), L = [...h.querySelectorAll('.sh-ttl, .kp1-role-pill, .kpi-act, .kpi-act button, small, .kpi-b')].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect()), y = L.map(r => r.top + r.height / 2); return [Math.max(...y) - Math.min(...y) < 6, L.every(r => r.left >= H.left - 1 && r.right <= H.right + 1), document.documentElement.scrollWidth <= innerWidth && H.right <= innerWidth && [...document.querySelectorAll('.kc-dzblk')].every(e => e.getBoundingClientRect().right <= document.documentElement.clientWidth - 8)]; }"
 SEE = "() => { const b = document.querySelector('.kp1-subtabs'), o = b.querySelector('.on'), B = b.getBoundingClientRect(), O = o.getBoundingClientRect(); return [o.dataset.v, O.left >= B.left - 1 && O.right <= B.right + 1]; }"
 with sync_playwright() as p:
     for eng in [e.strip() for e in a.engines.split(',') if e.strip()]:
@@ -36,7 +36,7 @@ with sync_playwright() as p:
         pg.click('.kpi-tabs [data-v="docs"]'); pg.wait_for_timeout(300)
         for v in pg.evaluate("() => [...document.querySelectorAll('[data-k=p1-docsub]')].map(e => e.dataset.v).reverse()"): pg.click(f'[data-k="p1-docsub"][data-v="{v}"]'); pg.wait_for_timeout(200); C(E + f'J2 docs {v}', pg.evaluate(SEE), [v, True])
         pg.click('.kpi-tabs [data-v="all"]'); pg.wait_for_timeout(300); C(E + 'J4 back', pg.evaluate(SEE), ['nurse', True])
-        for w in (320, 360, 375, 390, 430):
+        for w in (320, 360, 375, 381, 390, 402, 411, 430):
             pg.set_viewport_size({'width': w, 'height': 844}); pg.evaluate("() => { kpiView = 'all'; return renderKpi(); }"); pg.wait_for_timeout(250); C(E + f'J5 head {w}', pg.evaluate(ROW, '.kpi-head'), [True] * 3)
             pg.evaluate("() => { kpiView = 'cfg'; return renderKpi(); }"); pg.wait_for_timeout(250); C(E + f'J5 card {w}', pg.evaluate(ROW, '.kc-dzhead:has([data-k=cf-zadd])'), [True] * 3)
         pg.set_viewport_size({'width': 1366, 'height': 844}); pg.wait_for_timeout(250); C(E + 'J5 computer', pg.evaluate("() => { const t = document.querySelector('.kc-dzhead:has([data-k=cf-zadd])').innerText; return ['โรคเพิ่มเติมจากเอกสารใหม่', '(นอกจาก 3 โรคหลัก)', 'เพิ่มโรคจากเอกสารใหม่'].map(x => t.includes(x)); }"), [True] * 3)
