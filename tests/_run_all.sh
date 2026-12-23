@@ -369,7 +369,7 @@ grep -q "F911_FAIL F2" /tmp/f911_neg.log || { cat /tmp/f911_neg.log; echo "FAIL:
 echo "NEGATIVE OK: festival range test fails on Reference/index_908_43c1e75.html"
 
 echo ""
-echo "=== [18/18] .912-.920: festival cut + festival rate + KPI real data + KPI documents on server: SQL (fresh DB test_kp2 · README 1-16 · inventory vs Reference/live_inventory_915.json) + client (Chromium + WebKit) + negative + retired files ==="
+echo "=== [18/18] .912-.925: festival cut + festival rate + KPI real data + KPI documents on server: SQL (fresh DB test_kp2 · README 1-16 · inventory vs Reference/live_inventory_915.json) + client (Chromium + WebKit) + negative + retired files ==="
 for f in "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${REF_TEST_DIR}/test_kpi_p2.sql" "${REF_TEST_DIR}/../Reference/live_inventory_915.json"; do require_file "$f"; done
 OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_kpi_p2_install.sh" >&2; exit 1; }
 echo "$OUT"
@@ -389,6 +389,16 @@ if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p3_install.sh" "${DATABAS
 fi
 grep -q "FAIL: test_kpi_p3.sql" /tmp/kp3_neg.log || { cat /tmp/kp3_neg.log; echo "FAIL: negative KPI-P3 SQL failed for another reason" >&2; exit 1; }
 echo "NEGATIVE OK: KPI-P3 SQL test fails without part1_kpi_p3_2569-12.sql"
+SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p3_install.sh" "${DATABASE_URL}" > /tmp/kp3_again.log 2>&1 || { cat /tmp/kp3_again.log; echo "FAIL: test_kpi_p3_install.sh (second run)" >&2; exit 1; }   # .925: test_kp3 is the base of p4
+for f in "${REF_TEST_DIR}/test_kpi_p4_install.sh" "${REF_TEST_DIR}/test_kpi_p4.sql" "${REF_TEST_DIR}/../Reference/rollback_part1_kpi_p4.sql"; do require_file "$f"; done   # .925
+OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p4_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_kpi_p4_install.sh" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL KPI-P4 INSTALL CASES PASSED" || { echo "FAIL: test_kpi_p4_install.sh (missing PASS line)" >&2; exit 1; }
+if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p4_install.sh" "${DATABASE_URL}" --omit-p4 > /tmp/kp4_neg.log 2>&1; then
+  cat /tmp/kp4_neg.log; echo "FAIL: negative KPI-P4 SQL (p4 omitted) did not fail" >&2; exit 1
+fi
+grep -q "FAIL: test_kpi_p4.sql" /tmp/kp4_neg.log || { cat /tmp/kp4_neg.log; echo "FAIL: negative KPI-P4 SQL failed for another reason" >&2; exit 1; }
+echo "NEGATIVE OK: KPI-P4 SQL test fails without part1_kpi_p4_2569-12.sql"
 if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${DATABASE_URL}" --omit-p2 > /tmp/kp2_neg.log 2>&1; then
   cat /tmp/kp2_neg.log; echo "FAIL: negative KPI-P2 SQL (p2 omitted) did not fail" >&2; exit 1
 fi
@@ -421,6 +431,7 @@ run_client_915 test_921_kpi_todo.py "ALL KPI-921 CASES PASSED" "K921_FAIL"
 run_client_915 test_922_kpi_sim.py "ALL KPI-922 CASES PASSED" "K922_FAIL"
 run_client_915 test_923_kpi_admin.py "ALL KPI-923 CASES PASSED" "K923_FAIL"
 run_client_915 test_924_ward_total.py "ALL KPI-924 CASES PASSED" "K924_FAIL"
+run_client_915 test_925_kpi_required.py "ALL KPI-925 CASES PASSED" "K925_FAIL"
 require_file "${REF_TEST_DIR}/test_918_bridge_kpi.js"
 OUT=$(node "${REF_TEST_DIR}/test_918_bridge_kpi.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_918_bridge_kpi.js" >&2; exit 1; }
 echo "$OUT"; echo "$OUT" | grep -q "ALL BRIDGE-918 CASES PASSED" || { echo "FAIL: test_918_bridge_kpi.js (missing PASS line)" >&2; exit 1; }
@@ -429,4 +440,4 @@ grep -q "B918_FAIL B3" /tmp/b918_neg.log || { cat /tmp/b918_neg.log; echo "FAIL:
 echo "NEGATIVE OK: bridge-918 test fails on v2.4"
 
 echo ""
-echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 / .922 / .923 / .924 SUITES COMPLETED SUCCESSFULLY"
+echo "ALL ROUND .885 / F-7 / A-12 / R-09 / R-10 / A-06 / A-08 / A-11 / R-06 / R-05 / WO-2 / WO-UI / WO-3 / N-4 / AF-01 / AF-02 / AF-04 / AF-05 / .892 / .910 / .911 / .912 / .913 / .914 / .915 / .917 / .918 / .919 / .920 / .921 / .922 / .923 / .924 / .925 SUITES COMPLETED SUCCESSFULLY"
