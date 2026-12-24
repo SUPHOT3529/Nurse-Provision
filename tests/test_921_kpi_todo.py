@@ -65,7 +65,7 @@ with sync_playwright() as p:
         C(E + 'T9', pg.evaluate("""async () => { const q = []; kpiRows = null; kpiDaily = new Map(); kpiTodo.at = 0; kpiTodo.uid = ''; const T = { pi_records: [{ id: '3', an: 'A3', pt_name: 'x', nurse_id: __n[1], admit_date: '2026-12-06' }] };
           supabaseClient.from = t => { const c = [t], h = { get: (o, k) => k === 'then' ? (f, g) => { q.push(c.join(' ')); return Promise.resolve({ data: T[t] || [], error: null }).then(f, g); } : (...x) => { c.push(k + ':' + x.join(',')); return new Proxy({}, h); } }; return new Proxy({}, h); };
           await kpiTodoSync(); const a = q.length; await kpiTodoSync(); return [q.map(x => x.replace(__n[1], 'ME')), q.length === a, kpiTodoList().filter(x => x.g === 'ev').length, kpiRows]; }"""),
-          [['pi_records select:* eq:org_owner_id,org-k eq:nurse_id,ME is:discharge_date,', 'pi_daily select:id,record_id,d eq:org_owner_id,org-k in:record_id,3 gte:d,2027-01-01'], True, 1, None])
+          [['pi_records select:*,[object Object] eq:org_owner_id,org-k eq:nurse_id,ME is:discharge_date, order:admit_date,[object Object] order:id range:0,999', 'pi_daily select:id,record_id,d eq:org_owner_id,org-k in:record_id,3 gte:d,2027-01-01'], True, 1, None])
         end(pg, 'nurse')
         for w, h in ((390, 844), (820, 1180), (1366, 768), (1920, 992)):
             for role in ('owner', 'head'):

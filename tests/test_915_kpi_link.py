@@ -27,7 +27,7 @@ SETUP = r"""([role, legacy, seed]) => { const g = document.getElementById('authG
       if (c && c.v + 'f' !== p.p_base) return { data: { ok: false, conflict: true, v: c.v + 'f', data: J(c.data) }, error: null }; const v = String(++__t); __S[p.p_perm_key] = { v, data: J(p.p_data) }; return { data: { ok: true, v: v + 'f' }, error: null }; }
     return { data: {}, error: null }; };
   const q = () => { const r = Promise.resolve({ data: [], error: null }), h = { get: (t, k) => k === 'then' ? r.then.bind(r) : k === 'maybeSingle' || k === 'single' ? async () => ({ data: null, error: null }) : () => new Proxy({}, h) }; return new Proxy({}, h); };
-  supabaseClient = { from: t => q(), rpc: (n, p) => __rpc(n, p), auth: { signOut: async () => ({}) } };
+  supabaseClient = { from: t => q(), rpc: (n, p) => { if (n !== 'pi_read') return __rpc(n, p); const o = { order: () => o, range: async () => ({ data: null, error: { code: 'PGRST202' } }) }; return o; }, auth: { signOut: async () => ({}) } };
   kpiP1SyncCloud = async f => { if (f) kpiDocCloud.at = 0; return kpiP1State; }; kpiRtStart = () => {}; kpiLoad = async () => { kpiRows = kpiRows || []; }; window.__pa = 0; persistAll = async () => { __pa++; };
   kpiDocOwnersLoad = async () => { kpiDocOwnersMap = own; }; kpiDocOwnersMap = own; window.confirmAct = async () => ({ isConfirmed: true });
   kpiRows = []; kpiDaily.clear(); kpiYm = { yBE: 2570, m: 1 }; kpiView = 'docs'; kpiGv = '_ind_docs'; }"""

@@ -12,7 +12,7 @@ SETUP = re.search(r'SETUP = r"""(.*?)"""', open(os.path.join(here, 'test_915_kpi
 PREP = re.search(r'PREP = r"""(.*?)"""', open(os.path.join(here, 'test_918_kpi_files.py'), encoding='utf-8').read(), re.S).group(1)
 REL = r"""() => { delete state.orgInfo.gdrive.token; window.__rl = []; window.__re = null; window.hasEditAccess = () => false; kpiFsIdle = async () => {}; window.__miss = false;
   const own = { dm: [__n[0]], _stemi: [__n[0]], pi: [__n[0]] }; Object.keys(kpiDocOwnersMap).forEach(k => delete kpiDocOwnersMap[k]); Object.assign(kpiDocOwnersMap, own); kpiDocOwnersLoad = async () => {};
-  const r0 = supabaseClient.rpc; supabaseClient.rpc = async (n, p) => n === 'pi_ward_summary' ? (__miss ? { data: null, error: { message: 'down' } } : { data: { pi: { N: 40, risk: 4 }, stemi: {}, stroke: {} }, error: null }) : r0(n, p);
+  const r0 = supabaseClient.rpc; supabaseClient.rpc = (n, p) => n === 'pi_ward_summary' ? Promise.resolve(__miss ? { data: null, error: { message: 'down' } } : { data: { pi: { N: 40, risk: 4 }, stemi: {}, stroke: {} }, error: null }) : r0(n, p);
   supabaseClient.functions = { invoke: async (f, { body }) => { __rl.push([f, body]); if (__re) return { data: null, error: { name: 'FunctionsHttpError', message: 'x', context: new Response(JSON.stringify({ error: __re[1] }), { status: __re[0] }) } };
     __W = __W.filter(x => x.filename !== body.filename).concat({ filename: body.filename, note: body.note, category: body.category, drive_url: 'https://drive.google.com/x', updated_at: '2027-01-20T03:00:00Z' }); return { data: { ok: true, fileId: 'F', url: 'https://drive.google.com/x' }, error: null }; } }; }"""
 RUN = "async f => { __rl = []; __up = []; await kpiFsRun(f); return [__rl.length, __up.length]; }"
