@@ -65,7 +65,8 @@ with sync_playwright() as p:
             C(E + f'E {role} end', [pg.out, pg.errs], [[], []]); pg.context.close()
         for w in (390, 820, 1366):
             pg = page('head', w); pg.evaluate(FILES); pg.wait_for_timeout(500); pg.evaluate("() => document.querySelectorAll('.kfs-old').forEach(d => { d.open = true; })")
-            C(E + f'E7 {w}', pg.evaluate("() => { const L = [...document.querySelectorAll('.kfs-f')]; return [L.length, L.every(e => { const r = e.getBoundingClientRect(), c = e.closest('.kp1-dcard').getBoundingClientRect(); return r.height >= 44 && r.left >= c.left && r.right <= c.right + 1 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth + 1; })]; }"), [7, True])
+            print(E + f'E7 {w} sizes', pg.evaluate("() => [...document.querySelectorAll('.kfs-f')].map(e => { const r = e.getBoundingClientRect(), c = e.closest('.kp1-dcard').getBoundingClientRect(); return [r.height, r.left - c.left, c.right - r.right, innerWidth - r.right, e.scrollWidth - e.clientWidth]; })"))   # .940: exact 44 px can read 43.99999 in WebKit
+            C(E + f'E7 {w}', pg.evaluate("() => { const L = [...document.querySelectorAll('.kfs-f')]; return [L.length, L.every(e => { const r = e.getBoundingClientRect(), c = e.closest('.kp1-dcard').getBoundingClientRect(); return r.height > 43.9 && r.left >= c.left && r.right <= c.right + 1 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth + 1; })]; }"), [7, True])
             if a.shots:
                 for th in ('', 'dk'):
                     pg.evaluate("t => { document.documentElement.classList.toggle('dk', !!t); document.querySelector('.kfs-f').closest('.kp1-dcard').scrollIntoView(); }", th); pg.wait_for_timeout(200); pg.screenshot(path=f'{a.shots}/shared_{w}{th}.png')
