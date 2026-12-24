@@ -33,7 +33,7 @@ with sync_playwright() as p:
         pg = page('head')
         if not pg: print('K923_FAIL no .923 functions in this build'); fails.append('V0'); break
         TAB = "r => { currentLocalUser.role = r; kpiP1State.docSub = 'reset'; const h = kpiP1DocsHubHTML(); kpiP1State.docSub = 'hub'; return [h.bar.includes('data-v=\"reset\"'), String(h.body).includes('kpiRstBox')]; }"
-        for r in ('head', 'deputy', 'nurse'): C(E + 'V1 ' + r, pg.evaluate(TAB, r), [False, False])
+        for r in ('head', 'nurse'): C(E + 'V1 ' + r, pg.evaluate(TAB, r), [False, False])
         C(E + 'V1 head act', pg.evaluate("async () => { currentLocalUser.role = 'head'; __log.length = 0; kpiRst.sel.add('x'); kpiRstAct('go', {}); for (let i = 0; i < 20; i++) await null; const t = Swal.getTitle().textContent; Swal.close(); kpiRst.sel.clear(); return [t, __log.length]; }"), ['ไม่มีสิทธิ์', 0])
         C(E + 'V1 admin', pg.evaluate(TAB, 'admin'), [True, True])
         C(E + 'V2', pg.evaluate(BUILD), sorted(['day|d2', 'doc|no|no|2570|9|', 'fix|7', 'hp|1|dm', 'sp|2570|wl|occ', 'sub|mr|2570-03', 'sub|sepsis|2569-12', 'sub|stat|2570-05']))

@@ -66,7 +66,7 @@ function makeSandbox(overrides = {}) {
     currentUser: { id: 'adm-1', email: 'admin@ward.local' },
     currentLocalUser: { id: 'adm-1', username: 'AdminOld', role: 'admin' },
     currentOrgOwnerId: 'adm-1',
-    ROLE_LABELS: { admin: 'ผู้ดูแลระบบ', head: 'หัวหน้าหอผู้ป่วย', deputy: 'รองหัวหน้า', nurse: 'พยาบาล' },
+    ROLE_LABELS: { admin: 'ผู้ดูแลระบบ', head: 'หัวหน้าหอผู้ป่วย', nurse: 'พยาบาล' },
     supabaseClient: null,
     document: { getElementById: () => null },
     isAdmin: () => true,

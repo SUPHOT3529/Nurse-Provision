@@ -95,7 +95,7 @@ function makeSandbox(overrides = {}) {
   ];
   const defaultAuth = [
     { id: 'u-head', username: 'Suphaksorn', role: 'head', nurseId: 'N1', displayName: 'นางสาวสุภัคสร หัวหน้าหอ', active: true },
-    { id: 'u-dep', username: 'DeputyOne', role: 'deputy', nurseId: 'N2', displayName: 'นางสาวรองหัวหน้า ใจดี', active: true },
+    { id: 'u-dep', username: 'DeputyOne', role: 'head', nurseId: 'N2', displayName: 'นางสาวรองหัวหน้า ใจดี', active: true },
     { id: 'u-n3', username: 'testuser', role: 'nurse', nurseId: 'N3', displayName: 'นายทดสอบ บัญชี', active: true },
     { id: 'u-n4', username: 'somying', role: 'nurse', nurseId: 'N4', displayName: 'นางสาวสมหญิง ไม่มีรหัส', active: true },
     { id: 'admin', username: 'admin1', role: 'admin', active: true },
@@ -127,7 +127,7 @@ function makeSandbox(overrides = {}) {
     accQuery: '',
     accFilter: 'all',
     accLastPw: null,
-    LEADER_ROLES: ['head', 'deputy'],
+    LEADER_ROLES: ['head'],
     HEAD_POS: 'หัวหน้าหอผู้ป่วย',
     POSITIONS: {
       'หัวหน้าหอผู้ป่วย': { icon: '👑', badge: 'hd' },
@@ -137,7 +137,6 @@ function makeSandbox(overrides = {}) {
     ROLE_LABELS: {
       admin: 'แอดมิน (ดูแลกิจกรรมทั้งหมด)',
       head: 'หัวหน้าหน่วยงาน (ทุกกิจกรรม ยกเว้นออกบัญชี/รหัสผู้ใช้)',
-      deputy: 'หัวหน้าหน่วยงาน (ทุกกิจกรรม ยกเว้นออกบัญชี/รหัสผู้ใช้)',
       nurse: 'ผู้ใช้งาน (พยาบาล · ผู้ช่วยพยาบาล · อื่น ๆ)',
     },
     state: {
@@ -153,7 +152,7 @@ function makeSandbox(overrides = {}) {
     currentLocalUser: { id: 'admin-uuid-1', role: 'admin', username: 'admin1' },
     isAdmin: () => true,
     accCanStaff: () => true,
-    accCanManageRole: r => ['head', 'deputy', 'nurse'].includes(String(r || '').toLowerCase()),
+    accCanManageRole: r => ['head', 'nurse'].includes(String(r || '').toLowerCase()),
     accCanManageTarget: acc => !acc || acc.role !== 'admin',
     accOf: nid => (sb.state.authUsers || []).find(u => u.nurseId === nid && u.active !== false && u.role !== 'admin'),
     getPosition: p => sb.POSITIONS[p] || { icon: '👩‍⚕️', badge: '' },
@@ -340,7 +339,7 @@ function makeSandbox(overrides = {}) {
     console.log('PASS D7: deleteNurse checks staffCode (pass/reject) and fallbacks correctly');
   }
 
-  // ── D8: เป้าหมาย head และ deputy → มีกล่องยืนยันชั้นที่ 2 · กดยกเลิกชั้น 2 → ไม่เรียก Edge Function / ไม่ลบ ──
+  // ── D8: เป้าหมาย head → มีกล่องยืนยันชั้นที่ 2 · กดยกเลิกชั้น 2 → ไม่เรียก Edge Function / ไม่ลบ ──
   {
     // head -> revoke cancelled at tier 2
     const h = makeSandbox({
@@ -349,20 +348,20 @@ function makeSandbox(overrides = {}) {
     const rH = await h.sb.disableNurseCred('N1');
     assert.strictEqual(rH, false, 'D8: head cancelled at tier 2 must return false');
     assert.strictEqual(h.logs.swalCalls.length, 2, 'D8: head must trigger 2 confirmation modals');
-    assert.ok(h.logs.swalCalls[1].title.includes('หัวหน้าหอ/รองหัวหน้าหอ'), 'D8: tier-2 title must mention หัวหน้าหอ/รองหัวหน้าหอ');
+    assert.ok(h.logs.swalCalls[1].title.includes('บัญชีหัวหน้าหอ') && !h.logs.swalCalls[1].title.includes('รอง'), 'D8: tier-2 title must mention หัวหน้าหอ only (.938)');
     assert.ok(h.logs.swalCalls[1].html.includes('สร้างบัญชีใหม่') && h.logs.swalCalls[1].html.includes('ลายเซ็น'), 'D8: tier-2 must state impact');
     assert.strictEqual(h.logs.revokeCalls.length, 0, 'D8: cancelling tier-2 must NOT call revoke');
 
-    // deputy -> delete cancelled at tier 2
+    // head -> delete cancelled at tier 2
     const d = makeSandbox({
       swalActions: [{ input: '0002' }, { cancel: true }],
     });
     const rD = await d.sb.deleteNurse('N2');
-    assert.strictEqual(rD, false, 'D8: deputy cancelled at tier 2 must return false');
-    assert.strictEqual(d.logs.swalCalls.length, 2, 'D8: deputy must trigger 2 confirmation modals');
+    assert.strictEqual(rD, false, 'D8: head (delete) cancelled at tier 2 must return false');
+    assert.strictEqual(d.logs.swalCalls.length, 2, 'D8: head (delete) must trigger 2 confirmation modals');
     assert.strictEqual(d.logs.revokeCalls.length, 0, 'D8: cancelling tier-2 must NOT call revoke');
-    assert.ok(d.sb.state.nurses.some(n => n.id === 'N2'), 'D8: deputy must NOT be deleted when tier-2 cancelled');
-    console.log('PASS D8: head and deputy require tier-2 red confirmation; cancelling aborts revoke/delete');
+    assert.ok(d.sb.state.nurses.some(n => n.id === 'N2'), 'D8: head (delete) must NOT be deleted when tier-2 cancelled');
+    console.log('PASS D8: head accounts require tier-2 red confirmation; cancelling aborts revoke/delete');
   }
 
   // ── D9: เป้าหมาย nurse → ไม่มีกล่องชั้นที่ 2 ──

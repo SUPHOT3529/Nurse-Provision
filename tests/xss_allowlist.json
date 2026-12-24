@@ -100,11 +100,6 @@
     "reason": "A2 SHIFT_TYPES L21162: ค่าคงที่ตารางประเภทเวรในโค้ด"
   },
   {
-    "fn": "renderOrgPage",
-    "expr": "(() => { const cur = O.wxProv === 'lcb' ? 'ชลบุรี' : (O.wxProv || (/แหลมฉบัง/.test(String(O.hospital || '')) ? 'ชลบุรี' : '')); return `<option value=\"\"${cur ? '' : ' selected'}>— เลือก —</option>` + WX_PROV.map(p => `<option value=\"${q(p.n)}\"${cur === p.n ? ' selected' : ''}>${q(p.n)}</option>`).join(''); })()",
-    "reason": "A2 WX_PROV L27112: ค่าคงที่จังหวัด และทุก option ผ่าน q(p.n) (O.wxProv/hospital ใช้เทียบ selected เท่านั้น)"
-  },
-  {
     "fn": "box",
     "expr": "inp('sg-' + k + '-name', sg[k].name, 'ชื่อ-สกุล (ไม่ต้องใส่วงเล็บ)')",
     "reason": "A1 inp() L28577: value=\"${escHtml(v || '')}\""

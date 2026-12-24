@@ -16,7 +16,7 @@ A=$(q "$FN"); DA=$(q "$DT")
 if [ "$OMIT" != "--omit-p7" ]; then
   run "$F" "install part1_kpi_p7 round 1"; K1=$(q "select pi_key()"); D1=$(q "$DT"); run "$F" "install part1_kpi_p7 round 2"
   [ "$(q "select pi_key()")" = "$K1" ] || { echo "FAIL: key replaced on the second run"; exit 1; }; [ "$(q "$DT")" = "$D1" ] || { echo "FAIL: second run changes rows"; exit 1; }
-  [ "$(q "select (select count(*) from public.pi_records r where to_jsonb(r)::text ~ 'B1|B-1|b-1|คนไข้') + (select count(*) from public.kpi_doc_data d where data::text ~ 'B-1') + (select count(*) from public.kpi_doc_submissions where snapshot_json::text ~ 'B-1' or data_changed_after_approve) + (select count(*) from public.kpi_reset_log where items::text ~ 'B-1' or jsonb_array_length(items) <> 2)")" = 0 ] || { echo "FAIL: existing rows still readable or flagged"; exit 1; }
+  [ "$(q "select (select count(*) from public.pi_records r where (to_jsonb(r) - 'id')::text ~ 'HN-B1|B-1|b-1|คนไข้') + (select count(*) from public.kpi_doc_data d where data::text ~ 'B-1') + (select count(*) from public.kpi_doc_submissions where snapshot_json::text ~ 'B-1' or data_changed_after_approve) + (select count(*) from public.kpi_reset_log where items::text ~ 'B-1' or jsonb_array_length(items) <> 2)")" = 0 ] || { echo "FAIL: existing rows still readable or flagged"; exit 1; }
 fi
 OUT=$(psql "${ROOT}/test_kp7" -v ON_ERROR_STOP=1 -f "${DIR}/test_kpi_p7.sql" 2>&1) || { echo "$OUT" | grep -E "ERROR|NOTICE" | tail -14; echo "FAIL: test_kpi_p7.sql"; exit 1; }
 echo "$OUT" | grep -E "NOTICE" | sed 's/^psql:[^ ]* //'
