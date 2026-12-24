@@ -74,6 +74,7 @@ with sync_playwright() as p:
         C(E + 'errors', pg.errs, []); pg.context.close()
 
         pg = page(files=True)
+        pg.evaluate("() => { kpiFsRun = async () => {}; }")   # .940: the background sync (20 s after opening) must not add uploads of its own on a slow machine
         pg.evaluate("""() => { const S = (k, p, st, x) => Object.assign({ perm_key: k, period_key: p, status: st, version_no: 1, fy_be: 2570, reviewed_at: '2027-01-19T02:41:07Z', snapshot_json: {} }, x);
           kpiP1State.settings = { extra_json: {} }; kpiP1State.submissions = [...KPI_P1_DOCS.map(d => S(d.key, d.key === 'mr' ? '2570-03' : '2570-01', 'approved')), S('dm', '2569-12', 'waiting'), S('pc', '2569-12', 'rejected'), S('stat', '2569-12', 'approved', { data_changed_after_approve: true }), S('risk', '2569-12', 'sent', { snapshot_json: { pdf: { id: 'a', url: 'https://drive.google.com/x', v: 1 } } })];
           window.__lk = []; window.__lkErr = null; const r0 = window.__rpc; window.__rpc = async (n, q) => { if (n !== 'kpi_doc_lock_pdf') return r0(n, q); __lk.push(q); if (__lkErr) return { data: null, error: __lkErr }; const s = kpiP1State.submissions.find(x => x.perm_key === q.p_perm_key && x.period_key === q.p_period_key); return { data: Object.assign({}, s, { snapshot_json: { pdf: { id: q.p_file_id, url: q.p_url, v: q.p_version_no, at: '2027-01-20T03:00:00Z' } } }), error: null }; };
