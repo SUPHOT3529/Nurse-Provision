@@ -29,7 +29,9 @@ with sync_playwright() as p:
         ARC = "async b => { await __pick(() => { kpiSpArchiveBackup(); }, 'ok'); const t = Swal.isVisible() ? Swal.getPopup().innerText : ''; Swal.close(); return [__s.length, __u.length, __a.map(x => x.join('|')).join(), t.replace(/\\s+/g, ' ')]; }"
         for strict in (False, True):
             ev("s => __gd(false, s)", strict); r = ev(ARC); C(E + f'L1 Drive off strict={strict}', [r[0], r[1], r[2], 'ต้องเชื่อมต่อ Google Drive' in r[3]], [0, 0, 'blocked_no_drive|false|patient_backup', True])
-        ev("() => __gd(true, true)"); r = ev(ARC); u = ev("() => __u[0]") or ['', '{}']
+        ev("""() => { window.__sb = supabaseClient; const q = d => { const o = { then: (f, g) => Promise.resolve({ data: d, error: null, count: d.length }).then(f, g) }; ['select', 'eq', 'in', 'order', 'range', 'upsert'].forEach(k => { o[k] = () => o; }); return o; };   // .940: the backup reads the year from the database
+          supabaseClient = Object.assign(Object.create(__sb), { from: () => q([]), rpc: f => f === 'pi_read' ? q(kpiRows) : Promise.resolve({ data: f === 'kpi_sp_archive_sig' ? { sig: 'x', cases: 0, days: 0, fixes: 0 } : {}, error: null }) }); }""")
+        ev("() => __gd(true, true)"); r = ev(ARC); u = ev("() => __u[0]") or ['', '{}']; ev("() => { supabaseClient = __sb; }")
         C(E + 'L1 uploaded', [r[0], r[1], 'สมมติ ทดสอบ' in u[1], '"patients_count": 2' in u[1], 'T' * 40 in u[1], 'script.google' in u[1]], [0, 1, True, True, False, False])
         C(E + 'L1 secret still on the page', ev("() => gdCfg().token === __T"), True)
         SP = "async () => { __s.length = __a.length = 0; kpiSpExportPdf(); for (let i = 0; i < 60 && !(Swal.isVisible() && /Drive แล้ว/.test(Swal.getPopup().innerText)); i++) await new Promise(r => setTimeout(r, 250)); const c = Swal.getCancelButton(), v = !!c && getComputedStyle(c).display !== 'none'; Swal.clickCancel(); await new Promise(r => setTimeout(r, 500)); Swal.close(); return [v, __s.length, __a.map(x => x[0]).join()]; }"
