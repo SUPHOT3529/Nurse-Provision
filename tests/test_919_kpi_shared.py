@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # .919 one shared KPI file · Reviewer fixture (fake patients · Drive bridge simulated in the page, nothing leaves it)
-# E1 head sees every document's files, owner only his own, other nurses none   E2 files of the month on screen first, other months folded   E3 non-Google link never shown
+# E1 head sees every document's files, owner only his own, other nurses none   E2 work files of the month on screen only (.941: other months through the month list, old-style PDFs hidden)   E3 non-Google link never shown
 # E4 owner export opens the head's file, never uploads or creates another   E5 a save by the head / a patient change from another device syncs at once, only changed files
 # E6 owner and nurse devices never call the Drive bridge   E7 fits phone/tablet/desktop   E8 list follows the sync
 # Pass = "ALL KPI-919 CASES PASSED"
@@ -17,9 +17,9 @@ def C(n, got, exp):
     print(f'{n} {got}')
     if got != exp: fails.append(n); print(f'K919_FAIL {n} expected {exp}')
 FILES = r"""() => { const f = (fn, pk, u) => ({ filename: fn, perm_key: pk, category: 'FILE KPI 2570', drive_url: u || 'https://drive.google.com/file/d/' + encodeURIComponent(fn), updated_at: '2027-01-20T03:00:00Z' });
-  __W = [f('KPI_แผลกดทับ_มกราคม_2570.xlsx', 'pi'), f('KPI_แผลกดทับ_ธันวาคม_2569.xlsx', 'pi'), f('DM_ปีงบ2570.xlsx', 'dm'), f('DM_ปีงบ2570.pdf', 'dm', 'https://evil.example.com/x'), f('MED error.xlsx', 'no'), f('MED error_ธค69.pdf', 'no'), f('MED error_มค70.pdf', 'no'), f('Sepsis_Form_มกราคม_2570.docx', 'sepsis'), f('ServiceProfile.pdf', null)];
+  __W = [f('KPI_แผลกดทับ_มกราคม_2570.xlsx', 'pi'), f('KPI_แผลกดทับ_ธันวาคม_2569.xlsx', 'pi'), f('DM_ปีงบ2570.xlsx', 'dm'), f('DM_ปีงบ2570.pdf', 'dm', 'https://evil.example.com/x'), f('MED error.xlsx', 'no'), Object.assign(f('MED error_ธค69.pdf', 'no'), { note: 'ซิงก์ abc123' }), Object.assign(f('MED error_มค70.pdf', 'no'), { note: 'ซิงก์ abc123' }), f('Sepsis_Form_มกราคม_2570.docx', 'sepsis'), f('ServiceProfile.pdf', null)];
   kpiYm = { yBE: 2570, m: 1 }; kpiFsM.at = 0; switchTab('kpi'); kpiView = 'docs'; kpiGv = '_ind_docs'; kpiP1State.docSub = 'hub'; renderKpi(); }"""
-SEEN = r"""() => [...document.querySelectorAll('.kp1-dcard')].filter(c => c.querySelector('.kfs-fs, .kfs-no')).map(c => [c.querySelector('b').textContent.trim().split(' ').slice(1).join(' '), [...c.querySelectorAll('.kfs-f b')].filter(b => !b.closest('details')).map(b => b.textContent), [...c.querySelectorAll('details .kfs-f b')].map(b => b.textContent)])"""
+SEEN = r"""() => [...document.querySelectorAll('.kp1-dcard')].filter(c => c.querySelector('.ks')).map(c => [c.querySelector('b').textContent.trim().split(' ').slice(1).join(' '), [...c.querySelectorAll('.kfs-f b')].filter(b => !b.closest('details')).map(b => b.textContent), [...c.querySelectorAll('details .kfs-f b')].map(b => b.textContent)])"""
 with sync_playwright() as p:
     for eng in [e.strip() for e in a.engines.split(',') if e.strip()]:
         br = getattr(p, eng).launch(); E = f'[{eng}] '
@@ -38,16 +38,16 @@ with sync_playwright() as p:
         pg = page()
         if not pg: print('K919_FAIL no shared KPI file list in this build'); fails.append('E0'); break
         pg.evaluate(FILES); pg.wait_for_timeout(500); S = {x[0]: x[1:] for x in pg.evaluate(SEEN)}
-        C(E + 'E1 head', [len(S), S.get('Sepsis 1-Hr Bundle'), S.get('Stroke HA')], [12, [['Sepsis_Form_มกราคม_2570.docx'], []], [[], []]])
-        C(E + 'E2', [S['แผลกดทับ (HAPI)'], S['Nursing Outcome']], [[['KPI_แผลกดทับ_มกราคม_2570.xlsx'], ['KPI_แผลกดทับ_ธันวาคม_2569.xlsx']], [['MED error.xlsx', 'MED error_มค70.pdf'], ['MED error_ธค69.pdf']]])
-        C(E + 'E3', S['เบาหวาน (DM)'], [['DM_ปีงบ2570.xlsx'], []])
+        C(E + 'E1 head', [len(S), S.get('Sepsis 1-Hr Bundle'), S.get('Stroke HA')], [12, [[], ['Sepsis_Form_มกราคม_2570.docx']], [[], []]])
+        C(E + 'E2', [S['แผลกดทับ (HAPI)'], S['Nursing Outcome']], [[[], ['KPI_แผลกดทับ_มกราคม_2570.xlsx']], [[], ['MED error.xlsx']]])
+        C(E + 'E3', S['เบาหวาน (DM)'], [[], ['DM_ปีงบ2570.xlsx']])
         # E5: first full pass, then one save -> only its files, without pressing anything
         pg.evaluate("async () => { __W = []; await kpiFsRun(true); }"); C(E + 'E5 first', [pg.evaluate("() => kpiFs.err"), pg.evaluate("() => __up.length > 60")], ['', True]); pg.wait_for_timeout(300)
-        C(E + 'E8', pg.evaluate("() => { const L = kpiFsM.rows.filter(x => x.perm_key === 'dm').map(x => x.filename.split('.').pop()); return L.sort(); }"), ['pdf', 'xlsx'])
+        C(E + 'E8', pg.evaluate("() => { const L = kpiFsM.rows.filter(x => x.perm_key === 'dm').map(x => x.filename.split('.').pop()); return L.sort(); }"), ['pdf', 'pdf', 'pdf', 'pdf', 'xlsx'])
         pg.evaluate("async () => { __up = []; await kpiDocSaveSect('dm', kpiDocCloud.P.dm.data, { dm: { '2570': { '12': { admitTotal: 9 } } } }); }"); pg.clock.run_for(9000)
         try: pg.wait_for_function("() => !kpiFs.busy && __up.length >= 2", timeout=60000)
         except Exception: pass
-        C(E + 'E5 save', pg.evaluate("() => [...new Set(__up.map(f => f.split('_')[0]))]"), ['DM'])
+        C(E + 'E5 save', pg.evaluate("() => [...new Set(__up.map(f => f.replace('ร่าง_', '').split('_')[0]))]"), ['DM'])
         pg.evaluate("() => { __up = []; kpiRtQ.push({ eventType: 'UPDATE', new: Object.assign({}, kpiRows[0], { pt_name: 'แก้ชื่อใหม่' }) }); kpiRtApply(); }")
         for _ in range(60):
             pg.clock.run_for(2000); pg.wait_for_timeout(100)
@@ -66,7 +66,7 @@ with sync_playwright() as p:
         for w in (390, 820, 1366):
             pg = page('head', w); pg.evaluate(FILES); pg.wait_for_timeout(500); pg.evaluate("() => document.querySelectorAll('.kfs-old').forEach(d => { d.open = true; })")
             print(E + f'E7 {w} sizes', pg.evaluate("() => [...document.querySelectorAll('.kfs-f')].map(e => { const r = e.getBoundingClientRect(), c = e.closest('.kp1-dcard').getBoundingClientRect(); return [r.height, r.left - c.left, c.right - r.right, innerWidth - r.right, e.scrollWidth - e.clientWidth]; })"))   # .940: exact 44 px can read 43.99999 in WebKit
-            C(E + f'E7 {w}', pg.evaluate("() => { const L = [...document.querySelectorAll('.kfs-f')]; return [L.length, L.every(e => { const r = e.getBoundingClientRect(), c = e.closest('.kp1-dcard').getBoundingClientRect(); return r.height > 43.9 && r.left >= c.left && r.right <= c.right + 1 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth + 1; })]; }"), [7, True])
+            C(E + f'E7 {w}', pg.evaluate("() => { const L = [...document.querySelectorAll('.kfs-f')]; return [L.length, L.every(e => { const r = e.getBoundingClientRect(), c = e.closest('.kp1-dcard').getBoundingClientRect(); return r.height > 43.9 && r.left >= c.left && r.right <= c.right + 1 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth + 1; })]; }"), [4, True])
             if a.shots:
                 for th in ('', 'dk'):
                     pg.evaluate("t => { document.documentElement.classList.toggle('dk', !!t); document.querySelector('.kfs-f').closest('.kp1-dcard').scrollIntoView(); }", th); pg.wait_for_timeout(200); pg.screenshot(path=f'{a.shots}/shared_{w}{th}.png')

@@ -45,12 +45,12 @@ with sync_playwright() as p:
         C(E + 'G1', [r['err'], r['peak'] < 120, r['left'] < 40], ['', True, True]); C(E + 'G2 small copy', r['nodes'] < r['app'] / 2, True)
         pdf = [f.endswith('.pdf') for f in r['up']]; C(E + 'G4', [len(pdf) > 60, pdf == sorted(pdf), r['key']], [True, True, '{}'])
         # G6
-        fn = 'DM_หอผู้ป่วยอายุรกรรมชาย_ปีงบ2570.pdf'
+        fn = 'ร่าง_DM_2570-01.pdf'
         pg.evaluate("fn => { __W = __W.filter(x => x.filename !== fn); localStorage.setItem('kfs_try', JSON.stringify({ [fn]: 2 })); kpiFs.sig = ''; }", fn)
         g = pg.evaluate("async fn => { __up = []; await kpiFsRun(false); return [__up.length, !!(kpiFs.list.find(x => x.fn === fn) || {}).err]; }", fn); h = pg.evaluate("async () => { __up = []; await kpiFsRun(true); return [__up, kpiFs.err]; }"); C(E + 'G6', [g, h], [[0, True], [[fn], '']])
         # G7: by hand, then the sync finds it already up to date
         pg.evaluate("() => { __S.dm = { v: '9', data: { dm: { '2570': { '12': { admitTotal: 8 } } } } }; kpiDocCloud.at = 0; }"); pg.evaluate("async () => { await kpiDocCloudLoad(true); __up = []; Swal.fire = async () => ({}); await kpiDocDmFileAction('drive'); }")
-        x1 = pg.evaluate("() => __up"); pg.evaluate("async () => { __up = []; kpiFs.sig = ''; await kpiFsRun(false); }"); C(E + 'G7', [x1, pg.evaluate("() => __up")], [['DM_หอผู้ป่วยอายุรกรรมชาย_ปีงบ2570.xlsx'], [fn]])
+        x1 = pg.evaluate("() => __up"); pg.evaluate("async () => { __up = []; kpiFs.sig = ''; await kpiFsRun(false); }"); C(E + 'G7', [x1, pg.evaluate("() => __up")], [['DM_หอผู้ป่วยอายุรกรรมชาย_ปีงบ2570.xlsx'], [fn, 'ร่าง_DM_2569-12.pdf']])
         # G5
         pg.evaluate("fn => { __W = __W.filter(x => x.filename !== fn); kpiFs.sig = ''; __up = []; kpiFsTap = Date.now() + 5000; window.__done = 0; kpiFsRun(false).then(() => { __done = 1; }); }", fn); pg.wait_for_timeout(1500); s1 = pg.evaluate("() => __up.length")
         for _ in range(60):
