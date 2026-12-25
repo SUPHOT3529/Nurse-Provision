@@ -1,0 +1,601 @@
+name: Trial r949 (temporary branch only)
+
+on:
+  push:
+    branches:
+      - r949
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux Full Audit (PG16 + Node + Bridge A-12 + Admin CSP + Playwright Chromium/WebKit)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: test_885
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout Nurse-Provision (this repo)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: Nurse-Provision
+
+      - name: Protected blocks guard (A-06 · must match base 8ce1555)
+        run: |
+          set -euo pipefail
+          bash -n Nurse-Provision/tests/test_protected_blocks.sh
+          bash Nurse-Provision/tests/test_protected_blocks.sh Nurse-Provision
+          bash Nurse-Provision/tests/test_protected_blocks.sh Nurse-Provision --self-test
+
+      - name: Checkout Hospital (public main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SUPHOT3529/Hospital
+          ref: r949
+          path: Hospital
+
+      - name: Checkout Hospital-Admin (public main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SUPHOT3529/Hospital-Admin
+          ref: main
+          path: Hospital-Admin
+
+      - name: Assemble expected directory layout & print fingerprints
+        run: |
+          cp -r Nurse-Provision/tests ./tests
+          cp -r Nurse-Provision/AppsScript ./AppsScript
+          cp -r Nurse-Provision/Reference ./Reference
+          echo "=== Hospital/index.html Fingerprint ==="
+          git -C Hospital rev-parse HEAD
+          sha256sum Hospital/index.html
+          grep -n "^const APP_VERSION" Hospital/index.html
+          echo "=== Hospital-Admin/index.html Fingerprint ==="
+          git -C Hospital-Admin rev-parse HEAD
+          sha256sum Hospital-Admin/index.html
+          echo "=== AppsScript/gdrive_bridge.gs Fingerprint ==="
+          sha256sum AppsScript/gdrive_bridge.gs Reference/gdrive_bridge_v2.3.gs
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install PostgreSQL client & Playwright (pinned)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          python -m pip install --upgrade pip
+          python -m pip install playwright==1.66.0
+          python -m playwright install --with-deps chromium webkit
+
+      - name: Run full test suite (tests/_run_all.sh)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+          SQL_DIR: ${{ github.workspace }}/Nurse-Provision
+          HOSPITAL_HTML: ${{ github.workspace }}/Hospital/index.html
+          GDRIVE_BRIDGE_GS: ${{ github.workspace }}/AppsScript/gdrive_bridge.gs
+          SCREENSHOT_DIR: ${{ github.workspace }}/screenshots_linux
+        run: |
+          set -o pipefail
+          mkdir -p "$SCREENSHOT_DIR"
+          {
+            echo "=== Hospital/index.html Fingerprint ==="
+            git -C Hospital rev-parse HEAD
+            sha256sum Hospital/index.html
+            grep -n "^const APP_VERSION" Hospital/index.html
+            echo ""
+            bash tests/_run_all.sh
+          } 2>&1 | tee audit_linux.log
+
+      - name: Negative bug-catching test (remove z-index fix -> MUST FAIL on Chromium & WebKit)
+        run: |
+          set -euo pipefail
+          python3 - << 'PYEOF'
+          src = open("Hospital/index.html", encoding="utf-8").read()
+          out = src.replace(".swal2-container{z-index:10050!important}", "/* removed-for-negative-test */")
+          assert out != src, "FAIL: z-index rule not found in Hospital/index.html"
+          open("/tmp/index_broken_zindex.html", "w", encoding="utf-8").write(out)
+          PYEOF
+
+          {
+            echo ""
+            echo "=== [Negative Test] Stripped z-index rule MUST FAIL on Chromium & WebKit ==="
+            for eng in chromium webkit; do
+              set +e
+              OUT=$(python3 tests/test_885_zindex_playwright.py --engines "$eng" --html /tmp/index_broken_zindex.html --no-screenshots 2>&1)
+              RC=$?
+              set -e
+              echo "$OUT"
+              if [ "$RC" -eq 0 ]; then
+                echo "FAIL: ${eng} negative test unexpectedly PASSED without z-index fix!"
+                exit 1
+              fi
+              # ผ่านเฉพาะเมื่อล้มเหลวเพราะปุ่มถูก #forcePwOverlay บังเท่านั้น (ล้มเหลวด้วยเหตุอื่น = FAIL)
+              # (Reviewer 16/12/69) .fpw-card = การ์ดลูกของ #forcePwOverlay · ตำแหน่งปุ่ม Swal ขยับตามเวลาโหลดฟอนต์ → บางรอบจุดกดตกบนการ์ด (ยังคือการบังโดย overlay)
+              if ! echo "$OUT" | grep -Eq '\.swal2-(confirm|cancel) \([0-9]+,[0-9]+\) hit DIV#forcePwOverlay|\.swal2-(confirm|cancel) \([0-9]+,[0-9]+\) hit DIV#\.fpw-card'; then
+                echo "FAIL: ${eng} negative test failed for an UNEXPECTED reason (not z-index occlusion)"
+                exit 1
+              fi
+              echo "PASS [Negative/${eng}]: caught missing z-index fix (button occluded by #forcePwOverlay)"
+            done
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Run A-05 Hospital-Admin CSP & SRI audit (Chromium + WebKit 390x844)
+        run: |
+          set -o pipefail
+          {
+            echo ""
+            python3 tests/test_admin_csp.py \
+              --html "$PWD/Hospital-Admin/index.html" \
+              --repo-dir "$PWD/Hospital-Admin"
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Negative bug-catching test (A-12 Bridge T10 against Reference/gdrive_bridge_v2.3.gs)
+        run: |
+          set -o pipefail
+          {
+            echo ""
+            GDRIVE_BRIDGE_GS_OLD="$PWD/Reference/gdrive_bridge_v2.3.gs" \
+              node tests/test_bridge_a12.js --negative
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Negative bug-catching test (R-09 reconcile against Reference/gdrive_bridge_v2.4.gs)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] R-09 reconcile MUST FAIL against Reference/gdrive_bridge_v2.4.gs ==="
+            set +e
+            OUT=$(GDRIVE_BRIDGE_GS_OLD="$PWD/Reference/gdrive_bridge_v2.4.gs" node tests/test_bridge_r09.js --negative 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: R-09 negative test unexpectedly PASSED on v2.4!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "R09_FAIL T1"; then
+              echo "FAIL: R-09 negative test failed for an UNEXPECTED reason (missing R09_FAIL T1)"
+              exit 1
+            fi
+            echo "PASS [Negative/R-09]: caught missing reconcile on v2.4 (R09_FAIL T1)"
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Negative bug-catching test (R-10 vault mobile against Reference/index_885_b767af2.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] R-10 vault mobile MUST FAIL against Reference/index_885_b767af2.html ==="
+            for eng in chromium webkit; do
+              set +e
+              OUT=$(python3 tests/test_886_vault_mobile.py --html "$PWD/Reference/index_885_b767af2.html" --engines "$eng" 2>&1)
+              RC=$?
+              set -e
+              echo "$OUT"
+              if [ "$RC" -eq 0 ]; then
+                echo "FAIL: R-10 negative test (${eng}) unexpectedly PASSED on .885!"
+                exit 1
+              fi
+              if ! echo "$OUT" | grep -Eq "R10_FAIL engine=${eng} w=390 OFFSCREEN_OR_BLOCKED vf=del"; then
+                echo "FAIL: R-10 negative test (${eng}) failed for an UNEXPECTED reason"
+                exit 1
+              fi
+              echo "PASS [Negative/R-10/${eng}]: caught offscreen/blocked vf=del on .885"
+            done
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Negative bug-catching test (A-06 vault against Reference/setup_bk_pw_before_a06.sql)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] A-06 MUST FAIL against Reference/setup_bk_pw_before_a06.sql ==="
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "alter table public.org_secrets drop constraint if exists org_secrets_bk_pw_null;"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f Reference/setup_bk_pw_before_a06.sql
+            set +e
+            OUT=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/test_a06_bk_vault.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: A-06 negative test unexpectedly PASSED on pre-A-06 functions!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "A06_FAIL T2"; then
+              echo "FAIL: A-06 negative test failed for an UNEXPECTED reason (missing A06_FAIL T2)"
+              exit 1
+            fi
+            echo "PASS [Negative/A-06]: caught head reading backup password on pre-A-06 functions (A06_FAIL T2)"
+          } 2>&1 | tee -a audit_linux.log
+
+      - name: Negative bug-catching test (A-08 rate-limit against Reference/rl_hit_before_a08.sql)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] A-08 MUST FAIL against Reference/rl_hit_before_a08.sql ==="
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f Reference/rl_hit_before_a08.sql
+            set +e
+            OUT=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/test_a08_rl_ip.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: A-08 negative test unexpectedly PASSED on pre-A-08 rl_hit!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "A08_FAIL T1"; then
+              echo "FAIL: A-08 negative test failed for an UNEXPECTED reason (missing A08_FAIL T1)"
+              exit 1
+            fi
+            echo "PASS [Negative/A-08]: caught spoofed x-forwarded-for bypass on pre-A-08 rl_hit (A08_FAIL T1)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (A-11 active/role against Reference/a11_before_live.sql)
+        env:
+          A11_DB_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_a11
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] A-11 MUST FAIL against Reference/a11_before_live.sql ==="
+            psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f Reference/a11_before_live.sql
+            set +e
+            OUT=$(psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f tests/test_a11_r06.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: A-11 negative test unexpectedly PASSED on pre-A-11 definitions!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "A11_FAIL T1"; then
+              echo "FAIL: A-11 negative test failed for an UNEXPECTED reason (missing A11_FAIL T1)"
+              exit 1
+            fi
+            echo "PASS [Negative/A-11]: caught null-active caller accepted by pre-A-11 dr_me (A11_FAIL T1)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (R-05 RPC matrix against Reference/r05_mutant_swap_head_assign.sql)
+        env:
+          A11_DB_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_a11
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] R-05 MUST FAIL against Reference/r05_mutant_swap_head_assign.sql ==="
+            psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f Nurse-Provision/part1_a11_active_role_2569-12.sql
+            psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f Reference/r05_mutant_swap_head_assign.sql
+            set +e
+            OUT=$(psql "$A11_DB_URL" -v ON_ERROR_STOP=1 -f tests/test_r05_rpc_matrix.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: R-05 negative test unexpectedly PASSED on mutant swap_head_assign!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "R05_FAIL swap_head_assign nurse"; then
+              echo "FAIL: R-05 negative test failed for an UNEXPECTED reason (missing R05_FAIL swap_head_assign nurse)"
+              exit 1
+            fi
+            echo "PASS [Negative/R-05]: matrix caught nurse escalation in mutant swap_head_assign"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (A-11 Edge against Reference/admin-reset-password_v4.5.ts)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] A-11 Edge MUST FAIL against Reference/admin-reset-password_v4.5.ts ==="
+            set +e
+            OUT=$(EDGE_TS="$PWD/Reference/admin-reset-password_v4.5.ts" node tests/test_a11_edge.js 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: A-11 Edge negative test unexpectedly PASSED on v4.5!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "A11_EDGE_FAIL E1"; then
+              echo "FAIL: A-11 Edge negative test failed for an UNEXPECTED reason (missing A11_EDGE_FAIL E1)"
+              exit 1
+            fi
+            echo "PASS [Negative/A-11 Edge]: caught null-active caller accepted by v4.5 (A11_EDGE_FAIL E1)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (WO-2 XSS gate + CSP against Reference/index_887_a3006d1.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] WO-2 MUST FAIL against Reference/index_887_a3006d1.html ==="
+            set +e
+            OUT=$(NODE_PATH="$PWD/.xss_deps/node_modules" node tests/xss_gate.js Reference/index_887_a3006d1.html tests/xss_allowlist.json 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: WO-2 XSS gate unexpectedly PASSED on build .887!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "^XSS_FAIL nameCellHTML "; then
+              echo "FAIL: WO-2 XSS gate failed for an UNEXPECTED reason (missing XSS_FAIL nameCellHTML)"
+              exit 1
+            fi
+            if ! grep -q "sha256-aHwP3FM9ucA9czl0cjsqbQwrP54O4RI7ATaa4LH2UgQ=" Reference/index_887_a3006d1.html; then
+              echo "FAIL: reference .887 lost its stale CSP hash (A-10 negative baseline broken)"
+              exit 1
+            fi
+            if grep -q "sha256-aHwP3FM9ucA9czl0cjsqbQwrP54O4RI7ATaa4LH2UgQ=" Hospital/index.html; then
+              echo "FAIL: A-10 stale CSP hash still present in Hospital/index.html"
+              exit 1
+            fi
+            echo "PASS [Negative/WO-2]: gate caught unescaped nurse name in .887 (XSS_FAIL nameCellHTML) · stale hash only in .887"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (WO-UI mobile layout against Reference/index_888_4604ebf.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] WO-UI MUST FAIL against Reference/index_888_4604ebf.html ==="
+            set +e
+            OUT=$(python3 tests/test_889_ui_mobile.py --html Reference/index_888_4604ebf.html --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: WO-UI test unexpectedly PASSED on build .888!"
+              exit 1
+            fi
+            for k in "UI889_FAIL U1 " "UI889_FAIL U2 " "UI889_FAIL U3 " "UI889_FAIL U4 "; do
+              if ! echo "$OUT" | grep -q "$k"; then
+                echo "FAIL: WO-UI negative missing expected reason: $k"
+                exit 1
+              fi
+            done
+            echo "PASS [Negative/WO-UI]: caught all 4 layout defects on .888 (U1 U2 U3 U4)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (WO-3 backend A-09/N-2 mutants + N-3 against Reference/admin_index_3f9912c.html)
+        env:
+          BO_DB_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_bo
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] WO-3 MUST FAIL against 2 mutants + pre-A-09 live definitions + pre-N-3 admin page ==="
+            BO_SQL=Nurse-Provision/backoffice_a09_n2_2569-12.sql
+            neg() {
+              local ref="$1" want="$2"
+              psql "$BO_DB_URL" -q -v ON_ERROR_STOP=1 -f "$BO_SQL"
+              psql "$BO_DB_URL" -q -v ON_ERROR_STOP=1 -f "$ref"
+              set +e
+              OUT=$(psql "$BO_DB_URL" -v ON_ERROR_STOP=1 -f tests/test_bo_a09.sql 2>&1)
+              RC=$?
+              set -e
+              echo "$OUT"
+              if [ "$RC" -eq 0 ]; then echo "FAIL: WO-3 negative unexpectedly PASSED on $ref"; exit 1; fi
+              if ! echo "$OUT" | grep -q "$want"; then echo "FAIL: WO-3 negative on $ref missing expected reason: $want"; exit 1; fi
+              echo "PASS [Negative/WO-3]: $ref -> $want"
+            }
+            neg Reference/bo_a09_mutant_shared_key.sql "BO09_FAIL T2"
+            neg Reference/bo_n2_mutant_no_grant.sql "BO09_FAIL T7"
+            neg Reference/bo_a09_before_live.sql "BO09_FAIL T0"
+            set +e
+            OUT=$(python3 tests/test_bo_n3_lock.py --html Reference/admin_index_3f9912c.html --sbjs .bo_deps/node_modules/@supabase/supabase-js/dist/umd/supabase.js --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then echo "FAIL: N-3 test unexpectedly PASSED on admin 3f9912c"; exit 1; fi
+            for k in "BON3_FAIL N1 " "BON3_FAIL N2 " "BON3_FAIL N3 "; do
+              if ! echo "$OUT" | grep -q "$k"; then echo "FAIL: N-3 negative missing expected reason: $k"; exit 1; fi
+            done
+            echo "PASS [Negative/WO-3]: caught no login lock on admin 3f9912c (N1 N2 N3)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (N-4 live account status against Reference/index_889_56c0b9d.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] N-4 MUST FAIL against Reference/index_889_56c0b9d.html ==="
+            set +e
+            OUT=$(python3 tests/test_890_n4_live.py --html Reference/index_889_56c0b9d.html --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: N-4 test unexpectedly PASSED on build .889!"
+              exit 1
+            fi
+            for k in "N4_FAIL L1 " "N4_FAIL L2 "; do
+              if ! echo "$OUT" | grep -q "$k"; then
+                echo "FAIL: N-4 negative missing expected reason: $k"
+                exit 1
+              fi
+            done
+            echo "PASS [Negative/N-4]: caught stale account status on .889 (L1 L2)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (AF-01 / AF-02 against Reference/index_890_5bdadff.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] AF-01 / AF-02 MUST FAIL against Reference/index_890_5bdadff.html ==="
+            set +e
+            OUT=$(python3 tests/test_891_af01_af02.py --html Reference/index_890_5bdadff.html --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: AF-01/AF-02 test unexpectedly PASSED on build .890!"
+              exit 1
+            fi
+            for k in "AF_FAIL L5 " "AF_FAIL L6 " "AF_FAIL P1 "; do
+              if ! echo "$OUT" | grep -q "$k"; then
+                echo "FAIL: AF-01/AF-02 negative missing expected reason: $k"
+                exit 1
+              fi
+            done
+            echo "PASS [Negative/AF-01/AF-02]: caught cloud save on live sync, no Egress throttle, Strict print button on .890 (L5 L6 P1)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (AF-04 full install omitting part1_a11_active_role_2569-12.sql)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+          SQL_DIR: ${{ github.workspace }}/Nurse-Provision
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] AF-04 inventory MUST FAIL when one install file is omitted ==="
+            set +e
+            OUT=$(bash tests/test_af04_full_install.sh "$DATABASE_URL" --omit part1_a11_active_role_2569-12.sql 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then
+              echo "FAIL: AF-04 inventory unexpectedly MATCHED with a missing install file!"
+              exit 1
+            fi
+            if ! echo "$OUT" | grep -q "AF04_FAIL functions"; then
+              echo "FAIL: AF-04 negative missing expected reason: AF04_FAIL functions"
+              exit 1
+            fi
+            echo "PASS [Negative/AF-04]: inventory compare caught the missing install file (AF04_FAIL functions)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (AF-05 back-office per-IP limit against before-live and shared-key mutant)
+        env:
+          DATABASE_URL: postgresql://postgres:ci_test_password@127.0.0.1:5432/test_885
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] AF-05 MUST FAIL against Reference/bo_af05_before_live.sql and Reference/bo_af05_mutant_shared_key.sql ==="
+            BO="${DATABASE_URL%/*}/test_bo"
+            for pair in "none|AF05_FAIL T0" "Reference/bo_af05_mutant_shared_key.sql|AF05_FAIL T4"; do
+              extra=${pair%%|*}; want=${pair#*|}
+              psql "$DATABASE_URL" -q -v ON_ERROR_STOP=1 -c "drop database if exists test_bo" -c "create database test_bo"
+              for f in tests/supabase_stub_db_for_pg16.sql tests/bo_stub_for_pg16.sql Nurse-Provision/backoffice_a09_n2_2569-12.sql tests/bo_stub_af05_for_pg16.sql Reference/bo_af05_before_live.sql; do
+                psql "$BO" -q -v ON_ERROR_STOP=1 -f "$f" > /dev/null
+              done
+              if [ "$extra" != "none" ]; then psql "$BO" -q -v ON_ERROR_STOP=1 -f "$extra" > /dev/null; fi
+              set +e
+              OUT=$(psql "$BO" -v ON_ERROR_STOP=1 -f tests/test_bo_af05.sql 2>&1)
+              RC=$?
+              set -e
+              echo "$OUT"
+              if [ "$RC" -eq 0 ]; then echo "FAIL: AF-05 test unexpectedly PASSED with $extra"; exit 1; fi
+              if ! echo "$OUT" | grep -q "$want"; then echo "FAIL: AF-05 negative ($extra) missing expected reason: $want"; exit 1; fi
+            done
+            echo "PASS [Negative/AF-05]: caught missing per-IP limit (T0) and shared global counter (T4)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Negative bug-catching test (.892 reset card against Reference/index_891_a949b3b.html)
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "=== [Negative Test] .892 reset card MUST FAIL against Reference/index_891_a949b3b.html ==="
+            set +e
+            OUT=$(python3 tests/test_892_reset_user.py --html Reference/index_891_a949b3b.html --engines chromium 2>&1)
+            RC=$?
+            set -e
+            echo "$OUT"
+            if [ "$RC" -eq 0 ]; then echo "FAIL: .892 test unexpectedly PASSED on build .891!"; exit 1; fi
+            if ! echo "$OUT" | grep -q "R892_FAIL U1 "; then echo "FAIL: .892 negative missing expected reason: R892_FAIL U1"; exit 1; fi
+            echo "PASS [Negative/.892]: caught missing new-username field and random button on .891 (U1)"
+          } 2>&1 | tee -a audit_linux.log
+      - name: Enforce zero-SKIP gate on audit_linux.log
+        run: |
+          if grep -E '\bSKIP\b' audit_linux.log; then
+            echo "FAIL: Found SKIP in audit_linux.log!"
+            exit 1
+          fi
+          echo "PASS: Zero SKIP in audit_linux.log"
+
+      - name: Upload Linux full log & WebKit screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-audit-evidence
+          path: |
+            audit_linux.log
+            screenshots_linux/
+
+  macos:
+    name: macOS WebKit Real iPhone 13 Profile
+    runs-on: macos-26-intel
+    steps:
+      - name: Checkout Nurse-Provision (this repo)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: Nurse-Provision
+
+      - name: Checkout Hospital (public main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SUPHOT3529/Hospital
+          ref: r949
+          path: Hospital
+
+      - name: Assemble expected directory layout & print Hospital fingerprint
+        run: |
+          cp -r Nurse-Provision/tests ./tests
+          echo "=== Hospital/index.html Fingerprint ==="
+          git -C Hospital rev-parse HEAD
+          shasum -a 256 Hospital/index.html
+          grep -n "^const APP_VERSION" Hospital/index.html
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright WebKit (pinned)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install playwright==1.66.0
+          python -m playwright install webkit
+
+      - name: Run Playwright WebKit on iPhone 13 device profile
+        run: |
+          set -o pipefail
+          mkdir -p screenshots_macos_iphone13
+          {
+            echo "=== Hospital/index.html Fingerprint ==="
+            git -C Hospital rev-parse HEAD
+            shasum -a 256 Hospital/index.html
+            grep -n "^const APP_VERSION" Hospital/index.html
+            echo ""
+            python3 tests/test_885_zindex_playwright.py \
+              --engines webkit \
+              --device "iPhone 13" \
+              --html "$PWD/Hospital/index.html" \
+              --screenshot-dir "$PWD/screenshots_macos_iphone13"
+          } 2>&1 | tee audit_macos_iphone13.log
+
+      - name: Upload macOS WebKit iPhone 13 screenshots & log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-webkit-iphone13-screenshots
+          path: |
+            audit_macos_iphone13.log
+            screenshots_macos_iphone13/
