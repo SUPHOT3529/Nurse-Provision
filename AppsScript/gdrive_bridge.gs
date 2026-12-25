@@ -1,6 +1,6 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * Google Apps Script Bridge v2.6 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
+ * Google Apps Script Bridge v2.8 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
  * รองรับครบ 4 คำสั่ง: เก็บ (upload) · ดึง (list/download) · แก้ไข (update) · ลบ (delete)
  * สำหรับทุกไฟล์ในระบบ: ตารางเวร · ตารางโอที · แลกเวร · Request Day · KPI · เวชระเบียน/IC
  * ═══════════════════════════════════════════════════════════════════════════
@@ -21,6 +21,7 @@
  * 5. กด Deploy → New deployment (หรือ Manage deployments → Edit → New version) → Web app
  *    - Execute as: Me · Who has access: Anyone
  * 6. นำ Web app URL (https://script.google.com/macros/s/.../exec) ไปวางในหน้า "ข้อมูลหน่วยงาน"
+ * หมายเหตุ v2.8: ใน "FILE KPI <ปีงบ>" มีโฟลเดอร์ย่อย 12 เดือน เช่น "มกราคม 70" · ไฟล์ประจำเดือนเข้าโฟลเดอร์ของเดือนนั้นเอง (ดูจากชื่อไฟล์) · ไฟล์ไตรมาสอยู่ในเดือนสุดท้ายของไตรมาส · ไฟล์ของ 3 เอกสารที่ส่งส่วนกลางอยู่ใน "เอกสารส่วนกลาง" · ไฟล์ที่รวมทั้งปีอยู่ด้านนอก · ลิงก์เดิมใช้ได้เหมือนเดิม
  * หมายเหตุ v2.6: ไฟล์ในโฟลเดอร์ "FILE KPI <ปีงบ>" เขียนทับที่เดิม (ลิงก์และประวัติเวอร์ชันเดิม · ต้องเปิด Drive API ตามข้อ 4) · ถ้ามีคนแก้ไฟล์บน Drive เอง ระบบเก็บสำเนา "(แก้มือ …)" ก่อนเขียนทับ
  * หมายเหตุ v2.5 (R-09): คำสั่ง list กระทบยอดกับ Supabase อัตโนมัติ (อ่าน Drive อย่างเดียว · ปิดแถวที่ลบ/ถังขยะ/นอกโฟลเดอร์ด้วย soft-delete · คืน reconciled และ outOfScopeFiles เฉพาะชื่อ)
  */
@@ -70,7 +71,7 @@ function doPost(e) {
       var icSheetIdPing = String(props.getProperty('IC_SHEET_ID') || '').trim();
       return jsonOut({
         ok: true,
-        version: '2.6',
+        version: '2.8',
         email: allowedEmail,
         rootFolder: rootOk ? rootName : '(ยังไม่ได้ตั้งค่า ROOT_FOLDER_ID)',
         supabaseLinked: !!sbCfg,
@@ -167,11 +168,16 @@ function doPost(e) {
     if (action === 'list') {
       var filterCat = body.category && body.category !== 'all' ? cleanCat(body.category) : '';
       var limit = Math.max(10, Math.min(300, Number(body.limit) || 150));
-      var items = [];
+      var items = [], months = null;
+      if (isKpiFolder(filterCat)) {   // v2.7: ครบ 12 โฟลเดอร์เสมอ และเก็บไฟล์ที่ยังอยู่ด้านนอกเข้าเดือน (จำกัดเวลา รอบถัดไปทำต่อ)
+        var lk = LockService.getScriptLock();
+        if (lk.tryLock(3000)) { try { months = kpiMonthTidy(ensureSubFolder(parentFolder, filterCat), filterCat, 6000); } catch (mErr) {} finally { lk.releaseLock(); } }
+      }
       collectFolderFiles(parentFolder, filterCat, '', items, limit, wardName);
       items.sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); });
       var sbSynced2 = sbUpsertFiles(sbCfg, orgOwnerId, items);
-      var listOut = { ok: true, version: '2.6', files: items, count: items.length, supabaseSynced: sbSynced2 };
+      var listOut = { ok: true, version: '2.8', files: items, count: items.length, supabaseSynced: sbSynced2 };
+      if (months) listOut.months = months;
       if (!orgOwnerId) {
         listOut.warning = 'org_not_configured';
       } else if (items.length >= limit) {
@@ -220,7 +226,8 @@ function doPost(e) {
       }
       var nextCat = body.newCategory ? cleanCat(body.newCategory) : cleanCat(body.category);
       var nextYm = body.newPeriodYm !== undefined ? cleanYm(body.newPeriodYm) : cleanYm(body.periodYm);
-      var targetF = ensureFolderPath(parentFolder, nextCat, nextYm);
+      var kSub = kpiMonthDir(nextCat, fUp.getName()); if (isKpiFolder(nextCat)) nextYm = '';   // v2.7
+      var targetF = ensureFolderPath(parentFolder, nextCat, kSub || nextYm), tName = kSub ? nextCat + '/' + kSub : targetF.getName();
       if (body.newCategory || body.newPeriodYm !== undefined) {
         try { fUp.moveTo(targetF); } catch (mvErr) {}
       }
@@ -232,7 +239,7 @@ function doPost(e) {
         filename: fUp.getName(),
         category: nextCat,
         period_ym: nextYm || null,
-        folder_name: targetF.getName(),
+        folder_name: tName,
         note: body.note !== undefined ? String(body.note || '').slice(0, 300) : undefined,
         updated_by: String(body.by || '').slice(0, 80),
         updated_at: new Date().toISOString()
@@ -244,7 +251,7 @@ function doPost(e) {
         name: fUp.getName(),
         category: nextCat,
         periodYm: nextYm,
-        folder: targetF.getName(),
+        folder: tName,
         url: fUp.getUrl(),
         supabaseSynced: sbPatched
       };
@@ -293,6 +300,54 @@ function doPost(e) {
 
 /* ── v2.6: โฟลเดอร์ FILE KPI <ปีงบ> ── */
 function isKpiFolder(cat) { return /^FILE KPI \d{4}$/.test(String(cat || '')); }
+/* ── v2.7: โฟลเดอร์ย่อยรายเดือน ── */
+var KPI_MONTH_TH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+var KPI_CEN_DIR = 'เอกสารส่วนกลาง';   // ไฟล์ของ 3 เอกสารที่ส่งส่วนกลาง (แผลกดทับ · IC · Nursing Outcome) รวมทุกเดือน/ไตรมาสไว้ที่เดียว
+var KPI_CEN_RE = /^(?:(?:ยกเลิก_)?(?:ร่าง|ส่ง)_(?:HAPI|IC|Outcome)_|KPI_แผลกดทับ_|MED error|FALLING|Readmit|พึงพอใจผู้ใช้บริการ|NursingOutcome_|ลงยอด)/;
+function kpiMonthNames(cat) {   // ต.ค. ปีก่อน → ก.ย. ของปีงบ
+  var fy = Number(String(cat).slice(-4)), out = [];
+  for (var i = 0; i < 12; i++) { var m = (i + 9) % 12; out.push(KPI_MONTH_TH[m] + ' ' + String(m >= 9 ? fy - 1 : fy).slice(-2)); }
+  return out;
+}
+function kpiMonthDir(cat, name) {   // ชื่อไฟล์ → ชื่อโฟลเดอร์เดือน ('' = ไฟล์รายปี หรือไม่ใช่ของปีงบนี้)
+  if (!isKpiFolder(cat)) return '';
+  var n = String(name || ''), y = 0, m = 0, r; if (n.normalize) n = n.normalize('NFC');
+  if (KPI_CEN_RE.test(n)) return KPI_CEN_DIR;
+  if ((r = /^(?:ยกเลิก_)?(?:ร่าง|ส่ง)_.+?_(\d{4})-(0[1-9]|1[0-2]|Q[1-4])(?=[_. ])/.exec(n))) {
+    if (r[2].charAt(0) === 'Q') { m = [12, 3, 6, 9][Number(r[2].charAt(1)) - 1]; y = m === 12 ? Number(r[1]) - 1 : Number(r[1]); }
+    else { y = Number(r[1]); m = Number(r[2]); }
+  } else if ((r = /_Q([1-4])_(\d{4})(?=[_. ])/.exec(n))) { m = [12, 3, 6, 9][Number(r[1]) - 1]; y = m === 12 ? Number(r[2]) - 1 : Number(r[2]); }
+  else if ((r = new RegExp('_(' + KPI_MONTH_TH.join('|') + ')_(\\d{4})(?=[_. ])').exec(n))) { m = KPI_MONTH_TH.indexOf(r[1]) + 1; y = Number(r[2]); }
+  if (!m) return '';
+  var s = KPI_MONTH_TH[m - 1] + ' ' + String(y).slice(-2);
+  return (m >= 10 ? y + 1 : y) === Number(String(cat).slice(-4)) ? s : '';
+}
+function firstLive(dir, name) { for (var it = dir.getFilesByName(name); it.hasNext();) { var f = it.next(); if (!f.isTrashed()) return f; } return null; }
+function ensureKpiMonths(dir, cat) {   // สร้างโฟลเดอร์ที่ยังขาดให้ครบ 12 เดือน + เอกสารส่วนกลาง
+  var have = {}, made = 0, names = kpiMonthNames(cat).concat(KPI_CEN_DIR);
+  for (var it = dir.getFolders(); it.hasNext();) { var d = it.next(); if (!d.isTrashed() && !have[d.getName()]) have[d.getName()] = d; }
+  for (var i = 0; i < names.length; i++) if (!have[names[i]]) { have[names[i]] = dir.createFolder(names[i]); made++; }
+  return { dirs: have, made: made };
+}
+function kpiMonthTidy(dir, cat, ms) {   // ย้ายไฟล์ประจำเดือนที่ยังอยู่ด้านนอกเข้าโฟลเดอร์เดือน · ไม่ลบ ไม่ทับ · ms = เวลาที่ใช้ได้
+  var t0 = Date.now(), e = ensureKpiMonths(dir, cat), L = [], out = { made: e.made, moved: 0, left: 0 };
+  for (var it = dir.getFiles(); it.hasNext();) { var f = it.next(), s = f.isTrashed() ? '' : kpiMonthDir(cat, f.getName()); if (s) L.push([f, e.dirs[s]]); }
+  var cd = e.dirs[KPI_CEN_DIR]; for (var k = 0, N = kpiMonthNames(cat); k < 12; k++) for (var g = e.dirs[N[k]].getFiles(); g.hasNext();) { var q = g.next(); if (!q.isTrashed() && kpiMonthDir(cat, q.getName()) === KPI_CEN_DIR) L.push([q, cd]); }   // ไฟล์ส่วนกลางที่เคยเก็บในโฟลเดอร์เดือน
+  for (var i = 0; i < L.length; i++) {
+    if (Date.now() - t0 > ms || firstLive(L[i][1], L[i][0].getName())) { out.left++; continue; }
+    try { L[i][0].moveTo(L[i][1]); out.moved++; } catch (mvErr) { out.left++; }
+  }
+  return out;
+}
+/** รันเองได้จากหน้าแก้ไขสคริปต์: สร้างโฟลเดอร์ 12 เดือนในทุกโฟลเดอร์ FILE KPI และย้ายไฟล์เดิมเข้าเดือนของมัน (รันซ้ำได้) */
+function runKpiMonths() {
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(30000)) { Logger.log('มีเครื่องอื่นกำลังซิงก์ ลองใหม่'); return null; }
+  try {
+    var res = {}, root = DriveApp.getFolderById(String(PropertiesService.getScriptProperties().getProperty('ROOT_FOLDER_ID') || '').trim());
+    for (var it = root.getFolders(); it.hasNext();) { var d = it.next(); if (!d.isTrashed() && isKpiFolder(d.getName())) res[d.getName()] = kpiMonthTidy(d, d.getName(), 240000); }
+    Logger.log('runKpiMonths: ' + JSON.stringify(res)); return res;
+  } finally { lock.releaseLock(); }
+}
 function driveApiOn() { return typeof Drive !== 'undefined' && !!Drive.Files && typeof Drive.Files.update === 'function'; }
 function md5Hex(bytes) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bytes).map(function (b) { return ('0' + ((b + 256) % 256).toString(16)).slice(-2); }).join('');
@@ -301,9 +356,11 @@ function uploadKpiFile(root, props, sb, orgOwnerId, ownerEmail, wardName, body, 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) return { ok: false, error: 'มีเครื่องอื่นกำลังซิงก์ไฟล์ KPI อยู่ กรุณาลองใหม่' };
   try {
-    var dir = ensureSubFolder(root, cat), bytes = Utilities.base64Decode(body.dataBase64), blob = Utilities.newBlob(bytes, mimeType, name), old = null;
+    var top = ensureSubFolder(root, cat), bytes = Utilities.base64Decode(body.dataBase64), blob = Utilities.newBlob(bytes, mimeType, name), old = null;
     if (!bytes.length) return { ok: false, error: 'ไฟล์ว่างเปล่า' };
-    for (var it = dir.getFilesByName(name); it.hasNext() && !old;) { var f0 = it.next(); if (!f0.isTrashed()) old = f0; }
+    var sub = kpiMonthDir(cat, name), dir = sub ? ensureSubFolder(top, sub) : top, fName = sub ? cat + '/' + sub : cat;   // v2.7
+    old = firstLive(dir, name);
+    if (!old && sub && (old = firstLive(top, name))) { try { old.moveTo(dir); } catch (mvErr) {} }   // ไฟล์เดิมที่ยังอยู่ด้านนอก
     var file = null, kept = '', inPlace = false, oldId = '';
     if (old) {
       oldId = old.getId();
@@ -320,11 +377,11 @@ function uploadKpiFile(root, props, sb, orgOwnerId, ownerEmail, wardName, body, 
     applyDlp(file, wardName, body.by, body.note, true, pk ? mergeEditorEmails(parseEditorEmails(props.getProperty('KPI_EDITORS'), ownerEmail), rpc.emails || [], ownerEmail) : []);
     file.setDescription(buildDesc(wardName, body.by, body.note) + ' [md5:' + md5Hex(bytes) + ']');
     if (pk) setFilePermKeyProp(file, pk);
-    var rec = buildFileRecord(file, cat, '', cat, body, pk, wardName);
+    var rec = buildFileRecord(file, cat, '', fName, body, pk, wardName);
     rec.size_bytes = bytes.length;
     var synced = sbUpsertFiles(sb, orgOwnerId, [rec]);
     if (old && !inPlace) sbPatchFile(sb, orgOwnerId, oldId, { deleted_at: rec.updated_at, updated_by: 'drive-sync', updated_at: rec.updated_at });
-    var out = { ok: true, fileId: rec.drive_file_id, name: rec.filename, category: cat, periodYm: null, permKey: rec.perm_key, folder: cat, folderUrl: dir.getUrl(),
+    var out = { ok: true, fileId: rec.drive_file_id, name: rec.filename, category: cat, periodYm: null, permKey: rec.perm_key, folder: fName, folderUrl: top.getUrl(),
       mimeType: rec.mime_type, sizeBytes: rec.size_bytes, url: rec.drive_url, supabaseSynced: synced, inPlace: inPlace, keptCopy: kept };
     if (rpc.warning || !orgOwnerId) out.warning = rpc.warning || 'org_not_configured';
     return out;
@@ -493,11 +550,11 @@ function collectFolderFiles(root, filterCat, curYm, out, limit, wardName) {
     var ymIt = catDir.getFolders();
     while (ymIt.hasNext() && out.length < limit) {
       var ymDir = ymIt.next();
-      pushFilesInDir(ymDir, catName, cleanYm(ymDir.getName()), out, limit, wardName);
+      pushFilesInDir(ymDir, catName, cleanYm(ymDir.getName()), out, limit, wardName, isKpiFolder(catName) ? ymDir.getName() : '');
     }
   }
 }
-function pushFilesInDir(dir, catName, ym, out, limit, wardName) {
+function pushFilesInDir(dir, catName, ym, out, limit, wardName, sub) {
   var fIt = dir.getFiles();
   var safeWard = wardName ? String(wardName).slice(0, 120) : '';
   while (fIt.hasNext() && out.length < limit) {
@@ -510,7 +567,7 @@ function pushFilesInDir(dir, catName, ym, out, limit, wardName) {
       period_ym: ym || null,
       mime_type: f.getMimeType() || '',
       size_bytes: f.getSize() || 0,
-      folder_name: ym ? (catName + '/' + ym) : catName,
+      folder_name: ym || sub ? (catName + '/' + (ym || sub)) : catName,
       drive_url: f.getUrl(),
       updated_at: f.getLastUpdated().toISOString(),
       deleted_at: null
