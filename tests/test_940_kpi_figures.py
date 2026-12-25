@@ -80,6 +80,7 @@ with sync_playwright() as p:
         f = lambda n, t: next(v for k, v in G.items() if k.endswith('|' + n) and t in k)
         C(E + 'F9 bundle / ACP', [f('ครบ Bundle', 'ผู้ป่วยติด'), f('มี ACP', 'Pall')], [['90%', 'bad'], ['50%', 'bad']])
         C(E + 'F9 ring', pg.evaluate("() => [...document.querySelectorAll('.ksum-card .kd-ring')].map(x => x.innerText).filter(x => /Bundle/.test(x)).map(x => /เป้า 100%/.test(x))"), [True])
+        C(E + 'F9 HAPI one goal', pg.evaluate("() => { const B = kpiSpBaseData(); return [KPI_GOAL.hapi, B.indicators.find(x => x.k === 'hapi').t, KPI_COND_CATALOG.find(x => x.id === 'pi').items[0].goal, (B.text.process.match(/HAPI[^)]*/) || [])[0]]; }"), [2, '≤ 2', '≤ 2 : 1,000 วันนอน', 'HAPI≤2'])
         C(E + 'F10 real zero', [f('MED ERROR', 'คุณภาพ'), f('FALLING', 'คุณภาพ'), f('แผลใหม่ในหอ', 'แผลกด')], [['0 ครั้ง', 'ok'], ['–', ''], ['0 ราย', 'ok']])
         C(E + 'errors', pg.errs, [])
         # F6
