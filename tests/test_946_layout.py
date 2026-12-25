@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # .946 layout round 3 · Reviewer fixture (fake people)
-# a phone roster opens as a list, desktop as the wheel   b "not scheduled" is a group of its own   c toolbar labels never overlap and fit   d leaving an unsaved Request Day choice asks first
+# a the roster opens as the wheel on every screen, the list is one tap away   b "not scheduled" is a group of its own   c toolbar labels never overlap and fit   d leaving an unsaved Request Day choice asks first
 # e person being edited stays in the list after a search   f choices are one tap   g OT position column hidden on a phone   h blocked swap day tells the reason   i back-to-list and missing year on accounts   j empty one-tap field is marked   k draft window closes   l infections need their days   m cursor goes to the field to fix
 # Pass = "ALL LAYOUT-946 CASES PASSED"
 import argparse, os, re
@@ -25,7 +25,10 @@ with sync_playwright() as p:
         for w in (390, 1381):
             ph = w < 760; pg = page('head', w)
             if not pg: print('L946_FAIL no .946 layout in this build'); fails.append('0'); break
-            C(E + f'a {w}', pg.evaluate("() => typeof ovRingMode === 'function' ? ovRingMode() : ovRingMode"), 'list' if ph else 'wheel')
+            C(E + f'a {w}', pg.evaluate("() => typeof ovRingMode === 'function' ? ovRingMode() : ovRingMode"), 'wheel')
+            if ph:
+                RV = "() => { renderMobileDash(); const c = document.getElementById('mRoster'); return [[...c.querySelectorAll('.ov-sw946 button')].map(b => b.textContent.trim() + (b.classList.contains('on') ? '*' : '')), !!c.querySelector('.d-rings-svg svg'), !!c.querySelector('.li946')]; }"
+                C(E + 'a wheel first', pg.evaluate(RV), [['🎡 วงล้อ*', '📋 รายชื่อ'], True, False]); pg.evaluate("() => { document.querySelector('#mRoster .ov-sw946 [data-ev-click-0=list]').click(); }"); go(pg); C(E + 'a list on tap', pg.evaluate(RV), [['🎡 วงล้อ', '📋 รายชื่อ*'], False, True])
             pg.evaluate("() => { switchTab('schedule'); }"); go(pg, 1200)
             if ph: pg.evaluate("() => { document.getElementById('schedMenuTgl').click(); }"); go(pg)
             C(E + f'c {w}', pg.evaluate("""() => { const B = [...document.querySelectorAll(':is(#verSeg,.sched-group-switch)>button')].filter(b => b.offsetParent); return [B.length >= 4, B.filter(b => { const c = getComputedStyle(b, '::after'), h = b.offsetHeight, x = [...b.childNodes].filter(n => n.nodeType === 3 ? n.textContent.trim() : n.getBoundingClientRect().height).map(n => { const r = document.createRange(); r.selectNode(n); return r.getBoundingClientRect(); });
