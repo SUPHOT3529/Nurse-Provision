@@ -29,6 +29,7 @@ with sync_playwright() as p:
                 r.continue_() if u.startswith(('file:', 'data:', 'blob:')) else r.abort()
             pg.route('**/*', route); pg.goto('file://' + path); pg.wait_for_timeout(1500)
             if not pg.evaluate("() => typeof kpiShot === 'function'"): return None
+            pg.evaluate('() => { kpiFs.busy = true; }')   # .945: hold the background sync until G1 asks for one, or a slow machine starts it first and G1 is skipped
             pg.evaluate(SETUP, ['head', False, SEED]); pg.evaluate(PREP); pg.evaluate("() => { switchTab('kpi'); kpiView = 'docs'; kpiGv = '_ind_docs'; renderKpi(); }"); return pg
         pg = page()
         if not pg: print('K920_FAIL no light document picture in this build'); fails.append('G0'); break
@@ -39,7 +40,7 @@ with sync_playwright() as p:
           const px = c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0, n = 0; for (let i = 0; i < d.length; i += 4) { const v = d[i] << 16 | d[i + 1] << 8 | d[i + 2]; h = (Math.imul(h, 31) + v) | 0; if (v !== 0xffffff) n++; } return [c.width, c.height, h, n > 1500]; };
           const n0 = document.querySelectorAll('style').length, c0 = cs(), q = kpiShot(el, o), c1 = cs(), a = px(await q), b = px(await html2canvas(el, o)); el.remove(); return [JSON.stringify(a) === JSON.stringify(b), a[3], c0 === c1, document.querySelectorAll('style').length === n0 - 1]; }""")
         C(E + 'G2 same picture / G3 page untouched', g2, [True, True, True, True])
-        pg.evaluate(WATCH); pg.evaluate("async () => { __up = []; await kpiFsRun(true); }")
+        pg.evaluate(WATCH); pg.evaluate("async () => { kpiFs.busy = false; __up = []; await kpiFsRun(true); }")
         r = pg.evaluate("() => ({ err: kpiFs.err, peak: __peak, nodes: Math.max(...__nodes), app: document.getElementsByTagName('*').length, up: __up, left: __live.size && [...__live].reduce((q, x) => q + x.width * x.height * 4 / 1e6, 0), key: localStorage.getItem('kfs_try') })")
         print('   peak MB', round(r['peak']), 'left', round(r['left']), 'nodes', r['nodes'], 'app', r['app'])
         C(E + 'G1', [r['err'], r['peak'] < 120, r['left'] < 40], ['', True, True]); C(E + 'G2 small copy', r['nodes'] < r['app'] / 2, True)

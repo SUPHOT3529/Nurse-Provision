@@ -3,6 +3,7 @@
 # D1 every field of every monthly form: save, open again = same value, and the value is printed in the draft   D2 empty = "–", never 0   D3 Med Error / Falling / HAI go to the right risk level, HAI asks for a check
 # D4 Sepsis discharge detail and Phlebitis (no invented date or level) reach the draft   D5 STEMI %: cases without an answer are not counted   D6 medical record: typing and switching quarter at once keeps the quarter
 # D7 one save button per form, no sideways scroll   D8 the Stroke / STEMI list on a phone is not blank
+# D10 (.945) the Sepsis and risk dialogs and the Stroke / STEMI forms: no box outside the window, boxes in one row start at the same height, phone boxes at least 40 px; every Sepsis answer survives save and open again
 # Pass = "ALL KPI-944 CASES PASSED"
 import argparse, os, re
 from playwright.sync_api import sync_playwright
@@ -22,6 +23,13 @@ FILL = r"""async ([t, save]) => { await FORM(t); let n = 211; const o = {};
   await W(600); document.querySelector(`.kdoc-sec [data-k="${save}"]`).click(); await W(500); if (Swal.isVisible() && Swal.getCancelButton().offsetParent) { Swal.clickConfirm(); await W(500); } SHUT(); await FORM('sepsis'); await FORM(t);
   const back = Object.keys(o).filter(k => (document.getElementById(k) || {}).value !== o[k]), x = await DRAFT(t), d = kpiToday().split('-'), has = v => new RegExp('(^|[^\\d.])' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\d.])').test(x);
   const miss = Object.keys(o).filter(k => o[k] && !has(o[k]) && !(o[k] === kpiToday() && x.includes(`${+d[2]}/${+d[1]}/${+d[0] + 543}`))); return [Object.keys(o).length > 5, back, miss]; }"""
+DLG = r"""async () => { const o = [], y = kpiToday().slice(0, 8) + '01', see = e => e.getClientRects().length, chk = (n, box) => { if (!box) return o.push(n + ' missing'); const r = box.getBoundingClientRect(), F = [...box.querySelectorAll('input, select, textarea')].filter(e => see(e) && e.type !== 'hidden'), rows = {};
+    for (const e of F) { const q = e.getBoundingClientRect(), k = /checkbox|radio/.test(e.type); if (q.right > r.right + 1 || q.left < r.left - 1) o.push(`${n} ${e.id} outside`); if (!k && innerWidth < 600 && e.offsetHeight < 40) o.push(`${n} ${e.id} small`); const l = !k && e.tagName !== 'TEXTAREA' && e.closest('label'); if (l) (rows[Math.round(l.getBoundingClientRect().bottom)] ||= []).push(q.top); }
+    if (F.length < 5) o.push(n + ' empty'); for (const t of Object.values(rows)) if (Math.max(...t) - Math.min(...t) > 3) o.push(n + ' uneven row'); if (box.scrollWidth > box.clientWidth + 1) o.push(n + ' scroll'); };
+  const L = [['sepsis', () => kpiDocSepsisEditModal(-1)], ['risk', () => kpiDocRiskEditTop5('med', -1)]]; for (const [t, f] of L) { await FORM(t); f(); await W(400); chk(t, Swal.getHtmlContainer()); SHUT(); await W(250); }
+  const P = (id, d) => ({ id, an: 'S' + id, hn: 'H' + id, pt_name: 'ผู้ป่วย' + id, admit_date: y, nurse_id: __n[0], diseases: [d], hapi: {} }); for (const [f, d] of [[kpiStrokeFormHTML, '_stroke'], [kpiStemiFormHTML, '_stemi']]) { const b = document.createElement('div'); b.className = 'kpi-pop'; b.innerHTML = f(P('9', d)); document.getElementById('kpiWrap').prepend(b); chk(d, b); if ([...b.querySelectorAll('select')].some(e => !e.options[e.selectedIndex].text.trim())) o.push(d + ' blank choice'); b.remove(); } return o; }"""
+KEEP = r"""async () => { await FORM('sepsis'); const F = () => [...Swal.getHtmlContainer().querySelectorAll('input, select')].filter(e => e.id), val = e => e.type === 'checkbox' ? e.checked : e.value, all = () => JSON.stringify(F().map(e => [e.id, val(e)])), L = () => kpiDocSepsisList(kpiDocStore(), kpiDocSepsisFy, kpiDocSepsisM);
+  kpiDocSepsisEditModal(-1); await W(300); F().forEach(e => { if (e.type === 'checkbox') e.checked = true; else if (e.tagName === 'SELECT') e.selectedIndex = e.options.length - 1; else e.value = `ทส"<${e.id}>`; }); const a = all(), n = F().length; Swal.clickConfirm(); await W(500); SHUT(); await W(250); kpiDocSepsisEditModal(L().length - 1); await W(300); const b = all(); SHUT(); return [n === 33, a === b]; }"""
 def C(n, got, exp):
     print(f'{n} {got}')
     if got != exp: fails.append(n); print(f'K944_FAIL {n} expected {exp}')
@@ -59,6 +67,8 @@ with sync_playwright() as p:
             pg = page('owner', w); C(E + f'D7 {w}', pg.evaluate("""async S => { const o = []; for (const [t, k] of Object.entries(S)) { await FORM(t); const n = [...document.querySelectorAll(`#kpiWrap [data-k="${k}"]`)].filter(e => e.getClientRects().length).length; if (n !== 1) o.push([t, n]); if (document.documentElement.scrollWidth > innerWidth + 1) o.push(t + ' scroll'); } return o; }""", SAVE), [])
             if w < 900: C(E + f'D8 {w}', pg.evaluate("""async () => { const y = kpiToday().slice(0, 8) + '01', P = (id, d, h) => ({ id, an: 'S' + id, hn: 'H' + id, pt_name: 'ผู้ป่วย' + id, admit_date: y, nurse_id: __n[0], diseases: [d], hapi: h, old_src: 'ไม่มี', new_status: 'ติดตามอยู่' }), o = []; kpiRows = [P('1', '_stroke', { stroke: { type: 'Ischemic Stroke (I63)' } }), P('2', '_stemi', { stemi: { grp: 'STEMI' } })];
               for (const [g, n] of [['_stroke', 'ผู้ป่วย1'], ['_stemi', 'ผู้ป่วย2']]) { kpiGv = g; kpiView = 'reg'; await renderKpi(); await W(200); o.push([...document.querySelectorAll('#kpiWrap *')].some(e => !e.children.length && e.textContent.includes(n) && e.getClientRects().length)); } return o; }"""), [True, True])
+            C(E + f'D10 {w}', pg.evaluate(DLG), [])
+            if w == 390: C(E + 'D10 save', pg.evaluate(KEEP), [True, True])
             C(E + f'errors {w}', pg.errs, []); pg.context.close()
         br.close()
 if fails: raise SystemExit('FAILED: ' + ', '.join(fails))
