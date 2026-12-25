@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # .921 KPI reminders · Reviewer fixture (fake patients)
-# T1 today's work merges every role   T2 due days: before the window silent, warn, overdue, November never counted   T3 per-document due days
+# T1 today's work merges every role   T2 due days: before the window silent, warn, overdue, months before January 2570 are backlog and never late (.948)   T3 per-document due days
 # T4 popup lists only new items, once per user, waits behind another dialog   T5 menu number   T6 tag on the case   T7 open goes to the exact place
 # T8 status not readable = nothing claimed as "not submitted"   T9 start-up reads only the user's own cases   T10 fits phone/tablet/desktop, light and dark   T11 one row of tabs, title never covered
 # Pass = "ALL KPI-921 CASES PASSED"
@@ -15,6 +15,7 @@ DATA = r"""() => { const P = (id, own, d, x) => Object.assign({ id, an: 'AN' + i
   const F = (id, st, k, c, own) => ({ id, status: st, perm_key: k, case_id: c, target_nurse: __n[own], note: 'แก้ระยะแผล', updated_at: 'u' + id }), S = (k, p, st, x) => Object.assign({ perm_key: k, period_key: p, status: st, version_no: 1, submitted_by: 'zz' }, x);
   Object.assign(kpiP1State, { subsOk: true, settings: { head_due_day: 5, default_due_day: 10, warn_days: 3, extra_json: {} }, fixRequests: [F(1, 'open', 'pi', '1', 0), F(2, 'fixed_pending_verify', 'dm', '3', 1), F(3, 'open', 'pi', '3', 1)],
     submissions: [S('sepsis', '2569-12', 'waiting'), S('dm', '2569-12', 'rejected'), S('no', '2569-12', 'approved'), S('stat', '2569-12', 'approved', { data_changed_after_approve: true }), S('_stroke', '2569-12', 'approved'), S('_stemi', '2569-12', 'approved'), S('mr', '2569-12', 'approved'), S('risk', '2569-12', 'approved'), S('pi', '2569-12', 'waiting')] }); }"""
+JAN = "() => { kpiP1State.submissions = kpiP1State.submissions.map(x => Object.assign({}, x, { period_key: '2570-01' })); }"
 G = "() => { const o = {}; kpiTodoList().forEach(x => { const k = x.g.replace(/^due.*/, 'due'); (o[k] = o[k] || []).push(x.k || x.rec || x.fix); }); Object.values(o).forEach(v => v.sort()); return o; }"
 FIT = "() => document.documentElement.scrollWidth <= innerWidth + 1"
 def C(n, got, exp):
@@ -36,19 +37,22 @@ with sync_playwright() as p:
         def end(pg, n): C(E + n + ' errors', pg.errs, []); pg.context.close()
         pg = page()
         if not pg: print('K921_FAIL no KPI to-do list in this build'); fails.append('T0'); break
-        C(E + 'T1 owner', pg.evaluate(G), {'fix': ['1'], 'ver': ['dm'], 'rej': ['dm'], 'cen': ['no'], 'chg': ['stat'], 'due': ['ic', 'pc', 'phlebitis'], 'ev': ['1']})
+        C(E + 'T1 owner', pg.evaluate(G), {'fix': ['1'], 'ver': ['dm'], 'rej': ['dm'], 'cen': ['no'], 'chg': ['stat'], 'ev': ['1'], 'bf': ['dm', 'ic', 'no', 'pc', 'phlebitis', 'sepsis', 'stat']})
         C(E + 'T8', pg.evaluate("() => { kpiP1State.subsOk = false; const r = kpiTodoList().map(x => x.g); kpiP1State.subsOk = true; return r; }"), ['fix', 'ver', 'ev'])
-        C(E + 'T3', pg.evaluate("() => { const L = () => kpiTodoList().filter(x => /^due/.test(x.g)).map(x => x.k + '|' + x.t.split(' · ')[1]), a = L(); kpiP1State.settings.extra_json.due = { pc: [15, 0], ic: [2, 0] }; const b = L(); const t = [kpiP1DueLabel({ yBE: 2569, m: 12 }, 'pc'), kpiP1DueLabel({ yBE: 2569, m: 12 }, 'ic')]; kpiP1State.settings.extra_json = {}; return [a, b, t]; }"),
-          [['pc|อีก 1 วัน', 'phlebitis|อีก 1 วัน', 'ic|อีก 1 วัน'], ['ic|เลยกำหนด 2 วัน', 'phlebitis|อีก 1 วัน'], ['ส่งหัวหน้า 15 ม.ค. 70', 'ส่งหัวหน้า 2 ม.ค. 70 · ส่วนกลาง 10 ม.ค. 70']])
+        # T3 on 4 February 2570, the first month that has due dates (.948)
+        pg.clock.set_fixed_time('2027-02-04T10:00:00+07:00'); pg.evaluate(JAN)
+        C(E + 'T3', pg.evaluate("() => { const L = () => kpiTodoList().filter(x => /^due/.test(x.g)).map(x => x.k + '|' + x.t.split(' · ')[1]), a = L(); kpiP1State.settings.extra_json.due = { pc: [15, 0], ic: [2, 0] }; const b = L(); const t = [kpiP1DueLabel({ yBE: 2570, m: 1 }, 'pc'), kpiP1DueLabel({ yBE: 2570, m: 1 }, 'ic')]; kpiP1State.settings.extra_json = {}; return [a, b, t]; }"),
+          [['pc|อีก 1 วัน', 'phlebitis|อีก 1 วัน', 'ic|อีก 1 วัน'], ['ic|เลยกำหนด 2 วัน', 'phlebitis|อีก 1 วัน'], ['ส่งหัวหน้า 15 ก.พ. 70', 'ส่งหัวหน้า 2 ก.พ. 70 · ส่วนกลาง 10 ก.พ. 70']])
+        pg.clock.set_fixed_time('2027-01-04T10:00:00+07:00'); pg.evaluate(DATA)
         # T4/T5: waits behind another dialog, then once only
         pg.evaluate("() => { switchTab('dashboard'); const g = document.getElementById('authGate'), c = g.className; g.style.display = ''; g.className = ''; window.__gate = kpiTodoPop(); g.className = c; g.style.display = 'none'; Swal.fire('x'); kpiTodo.pop = true; kpiTodoDue(); }"); C(E + 'T4 waits', pg.evaluate("() => [__gate, kpiTodo.pop, Swal.getTitle().textContent]"), [False, True, 'x'])
         pg.evaluate("() => Swal.close()"); pg.clock.run_for(1500); pg.wait_for_timeout(600); gone(pg); pg.evaluate("() => kpiTodoDue()"); pg.clock.run_for(500)
         # .946: the home card already lists the same work, so no popup over it; every other page still gets the popup
-        C(E + "T4 no popup over the home card (.946)", pg.evaluate("() => [kpiTodo.pop, Swal.isVisible(), document.getElementById('dashKpi').getClientRects().length > 0, document.querySelectorAll('#dashKpi [data-k], #dashKpi [data-pk]').length > 0, document.getElementById('badgeKpi').textContent]"), [False, False, True, True, "9"])
+        C(E + "T4 no popup over the home card (.946)", pg.evaluate("() => [kpiTodo.pop, Swal.isVisible(), document.getElementById('dashKpi').getClientRects().length > 0, document.querySelectorAll('#dashKpi [data-k], #dashKpi [data-pk]').length > 0, document.getElementById('badgeKpi').textContent]"), [False, False, True, True, "13"])
         pg.evaluate("() => { switchTab('swaps'); }"); pg.clock.run_for(1500); pg.wait_for_timeout(400); gone(pg)
         pg.evaluate("() => { kpiTodo.popped = ''; try { localStorage.removeItem(kpiTodoKey()); } catch (e) {} kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500)
-        C(E + 'T4 popup', pg.evaluate("() => [kpiTodo.pop, Swal.getTitle().textContent, document.querySelectorAll('.swal2-popup .kp1-pop .kp1-todo-item').length, document.querySelector('.swal2-popup .kp1-pop').textContent.includes('ค้างประเมิน')]"), [False, '📌 งาน KPI ของคุณ 9 รายการ', 9, True])
-        C(E + 'T5', pg.evaluate("() => ['badgeKpi', 'mBadgeKpi'].map(i => document.getElementById(i).textContent + document.getElementById(i).style.display)"), ['9', '9'])
+        C(E + 'T4 popup', pg.evaluate("() => [kpiTodo.pop, Swal.getTitle().textContent, document.querySelectorAll('.swal2-popup .kp1-pop .kp1-todo-item').length, document.querySelector('.swal2-popup .kp1-pop').textContent.includes('ค้างประเมิน')]"), [False, '📌 งาน KPI ของคุณ 13 รายการ', 13, True])
+        C(E + 'T5', pg.evaluate("() => ['badgeKpi', 'mBadgeKpi'].map(i => document.getElementById(i).textContent + document.getElementById(i).style.display)"), ['13', '13'])
         C(E + 'T10 popup', pg.evaluate(FIT), True)
         if a.shots: pg.wait_for_timeout(700); pg.screenshot(path=f'{a.shots}/921_popup_390.png')
         # T7: open the document of that month from the popup
@@ -62,9 +66,10 @@ with sync_playwright() as p:
         pg.evaluate("() => { kpiTodo.popped = ''; try { localStorage.removeItem(kpiTodoKey()); } catch (e) {} kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500)
         pg.click('.swal2-popup .kp1-pop [data-k="p1-td"][data-id]'); pg.clock.run_for(2000); pg.wait_for_timeout(300); C(E + 'T7 case', pg.evaluate("() => [!!document.querySelector('.swal2-popup, .kpi-sheet, #kpiWrap form, #kpiWrap [data-k=\"reg-close\"]') || kpiView]"), [True])
         end(pg, 'owner')
-        pg = page('head'); C(E + 'T1 head', pg.evaluate(G), {'wait': ['pi', 'sepsis']})
-        for t, exp in (('2027-01-01', 0), ('2027-01-02', 1), ('2027-01-20', 1)):
-            pg.clock.set_fixed_time(t + 'T10:00:00+07:00'); C(E + 'T2 ' + t, pg.evaluate("() => { const s = kpiP1State.submissions; kpiP1State.submissions = s.filter(x => x.perm_key !== '_stroke'); const L = kpiTodoList().filter(x => x.k === '_stroke'); kpiP1State.submissions = s; return [L.length, L.some(x => x.p < '2569-12')]; }"), [exp, False])
+        pg = page('head'); C(E + 'T1 head', pg.evaluate(G), {'wait': ['pi', 'sepsis'], 'bf': ['_stemi', '_stroke', 'pi', 'risk']})
+        pg.evaluate(JAN)
+        for t, exp in (('2027-02-01', 0), ('2027-02-02', 1), ('2027-02-20', 1)):
+            pg.clock.set_fixed_time(t + 'T10:00:00+07:00'); C(E + 'T2 ' + t, pg.evaluate("() => { const s = kpiP1State.submissions; kpiP1State.submissions = s.filter(x => x.perm_key !== '_stroke'); const L = kpiTodoList().filter(x => x.k === '_stroke' && /^due/.test(x.g)); kpiP1State.submissions = s; return [L.length, L.some(x => x.p < '2570-01')]; }"), [exp, False])
         end(pg, 'head')
         pg = page('nurse', '2027-01-29T10:00:00+07:00'); C(E + 'T1 nurse', pg.evaluate("() => kpiTodoList().map(x => [x.g, x.rec, x.t])"), [['fix', '3', '🔔 แจ้งแก้'], ['ev', '3', '⚠️ ค้างประเมินเดือนนี้ · อีก 2 วันสิ้นเดือน']])
         C(E + 'T13 month end popup', pg.evaluate("() => kpiTodoList().filter(x => !x.late).length"), 2)

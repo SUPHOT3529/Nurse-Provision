@@ -2,7 +2,7 @@
 # .910 KPI-P1 client fixes · Reviewer fixture · calls the real functions of Hospital/index.html (fake data · no network)
 # K1 document keys = owner keys (sepsis · dm · pc · phlebitis)          K2 discharge needs an assessment in every month of stay
 # K3 admit in last N days of month → that month may move to next month   K4 sudden discharge is not exempt
-# K5 buttons: head cannot act for a document that has an owner · owner resubmits after change · head approves waiting
+# K5 buttons: head cannot act for a document that has an owner · owner resubmits after change, after approval only the download (.948) · head approves waiting
 # K6 todo shows only fix requests sent to me · no ward-level "แจ้งแก้" button   K7 quick menu actions call real functions
 # K8 settings payload uses real column names                              K9 submit blocked while fix requests open · snapshot has AN
 # Pass = "ALL KPI-P1-910 CASES PASSED" · fail = "K910_FAIL <case> ..." then exit 1
@@ -84,7 +84,7 @@ with sync_playwright() as p:
         b2 = pg.evaluate("() => kpiP1WfActs('sepsis', { status: 'approved', version_no: 1 }, false).map(h => (h.match(/data-k=\"([^\"]+)\"/) || [])[1])")
         print(f'[{eng}] K5 owner changed={("ส่งใหม่ v2" in b1)} approved={b2}')
         if 'ส่งใหม่ v2' not in b1 or 'p1-sent' in b1: F(f'K5 {eng} owner changed doc must resubmit')
-        if b2 != []: F(f'K5 {eng} owner approved {b2}')
+        if b2 != ['p1-get']: F(f'K5 {eng} owner approved {b2}')
         # K9
         pg.evaluate("() => { kpiP1State.fixRequests = [{ id: 1, perm_key: 'sepsis', status: 'open', case_id: 'c1', target_nurse: window.__ids.a, note: 'n' }]; window.__err = ''; const _o = Swal.fire.bind(Swal); Swal.fire = o => { if (o && o.html && /แจ้งแก้/.test(String(o.html))) window.__err = String(o.html); return _o(o); }; }")
         pg.evaluate("async () => { const el = document.createElement('button'); el.dataset.pk = 'sepsis'; window.kpiP1EnsureDriveEmail = async () => true; await kpiP1HandleAction('p1-submit', el); }")
