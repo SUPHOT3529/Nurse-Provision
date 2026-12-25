@@ -2,7 +2,7 @@
 # .949 months not reached yet, e-mail warning, files that could not be shared, admin = head · Reviewer fixture (fake patients · Drive simulated in the page, nothing leaves it)
 # M1 STEMI report: a month that has not come yet = "-" and "ยังไม่ถึงเดือน", never 0; past months and totals stay   M2 the draft PDF of an older month stops at its own month   M3 what a person typed is kept, the automatic text is not frozen
 # M4 the other STEMI / Stroke tables use a dash too   E1 only an address that is not Gmail / Hotmail gets a warning, saving is never blocked   S1 a failed share names the document, survives a reload, is tried once a day or on request, and disappears when it works
-# S2 an older bridge without the new numbers still works   A1 admin sees and does the same as the head on every document   A2 neither of them submits for the responsible nurse
+# S2 an older bridge without the new numbers still works   A1 admin sees and does the same as the head on every document   A2 neither of them submits for the responsible nurse   A3 data changed after approval: label for everyone, only the responsible nurse gets 'submit again v2', nobody can use the old copy
 # Pass = "ALL KPI-949 CASES PASSED"
 import argparse, json, os, re
 from playwright.sync_api import sync_playwright
@@ -23,6 +23,8 @@ DRIVE = r"""() => { localStorage.removeItem('kfs_share'); state.orgInfo.gdrive =
 RIGHTS = r"""async r => { const hd = state.nurses.find(x => isHeadRole(x)); currentLocalUser = r === 'admin' ? { id: 'a', role: 'admin', nurseId: null, active: true, username: 'a', name: 'a' } : { id: 'u1', role: 'head', nurseId: hd.id, active: true, username: 'h', name: 'h' }; kpiGv = '_ind_docs'; kpiView = 'docs'; kpiP1State.docSub = 'forms'; const o = {};
   for (const d of KPI_P1_DOCS) for (const st of ['', 'waiting', 'approved', 'rejected', 'sent']) { kpiP1State.subsOk = true; kpiP1State.submissions = st ? [{ perm_key: d.key, period_key: kpiP1Pk(d.key, kpiP1PeriodKey(kpiYm)), status: st, version_no: 1, fy_be: 2570, submitted_by: __n[0], reviewed_at: '2026-12-25T02:41:07Z', snapshot_json: {} }] : []; kpiDocTab = d.key; await renderKpi(); await W(10);
     const box = document.getElementById('kpiWrap'); o[d.key + ':' + st] = [kpiP1Doer(d.key), kpiCanSee(), kpiFsHead(), [...box.querySelectorAll('button[data-k]')].filter(b => b.getClientRects().length && !b.disabled).map(b => b.dataset.k + ':' + (b.dataset.v || b.dataset.pk || b.dataset.doc || '')).sort().join(), [...box.querySelectorAll('.kdoc-page input, .kdoc-page select, .kdoc-page textarea')].filter(e => !e.disabled && !e.readOnly).length]; } return o; }"""
+CHG = r"""async () => { kpiGv = '_ind_docs'; kpiView = 'docs'; kpiP1State.docSub = 'forms'; const o = []; for (const k of ['dm', 'ic']) for (const st of ['approved', 'sent']) { const s = { perm_key: k, period_key: kpiP1Pk(k, kpiP1PeriodKey(kpiYm)), status: st, version_no: 1, fy_be: 2570, submitted_by: __n[0], reviewed_at: '2026-12-25T02:41:07Z', snapshot_json: {}, data_changed_after_approve: true };
+  kpiP1State.subsOk = true; kpiP1State.submissions = [s]; kpiDocTab = k; await renderKpi(); await W(10); const t = document.getElementById('kpiWrap').textContent, d = document.createElement('div'); d.innerHTML = kpiP1FormApproveBarHTML(k); o.push([k + ':' + st, t.includes('ข้อมูลเปลี่ยนหลังอนุมัติ'), d.textContent.includes('ข้อมูลเปลี่ยนหลังอนุมัติ v1'), !!d.querySelector('[data-k="p1-submit"]') && d.textContent.includes('v2'), !!kpiSendOk(s)]); } return o; }"""
 def C(n, got, exp):
     print(f'{n} {got}')
     if got != exp: fails.append(n); print(f'K949_FAIL {n} expected {exp}')
@@ -69,7 +71,11 @@ with sync_playwright() as p:
         if diff: print('   head', h[diff[0]], '\n   admin', d[diff[0]])
         C(E + 'A1 decides', [k for k in ('dm', 'sepsis', 'ic') if 'p1-approve' not in d[k + ':waiting'][3] or 'p1-reject' not in d[k + ':waiting'][3]], [])
         C(E + 'A2 no submitting for the nurse', [[x[k + ':'][0], 'p1-submit:' in x[k + ':'][3]] for x in (h, d) for k in ('dm', 'sepsis', 'ic')], [[False, False]] * 6)
+        C(E + 'A3 head sees the change', ev(CHG), [[k + ':' + s, True, True, False, False] for k in ('dm', 'ic') for s in ('approved', 'sent')])
         C(E + 'errors', pg.errs, []); pg.context.close()
+        for role, own in (('owner', True), ('nurse', False)):
+            pg = page(role); pg.evaluate("() => { Object.keys(kpiDocOwnersMap).forEach(k => delete kpiDocOwnersMap[k]); Object.assign(kpiDocOwnersMap, { dm: [__n[0]], ic: [__n[0]] }); }"); g = pg.evaluate(CHG)
+            C(E + 'A3 ' + ('responsible nurse submits again' if own else 'another nurse cannot'), [[x[0], x[3], x[4]] for x in g] + ([[x[1], x[2]] for x in g] if own else []), [[k + ':' + s, own, False] for k in ('dm', 'ic') for s in ('approved', 'sent')] + ([[True, True]] * 4 if own else [])); C(E + 'errors ' + role, pg.errs, []); pg.context.close()
         for w in (390, 1366):
             pg = page('head', w); pg.evaluate(DRIVE); C(E + f'E2 fits {w}', pg.evaluate("async () => { __em[__n[0]] = 'verylongaddressofsomebody@icloud.com'; kpiAssignDocOwnersModal('sepsis'); await W(400); const l = document.querySelector('.kdo-list'), s = [...l.querySelectorAll('.kdo-w')].filter(x => x.getClientRects().length), r = [l.scrollWidth <= l.clientWidth + 1, s.length, document.documentElement.scrollWidth <= innerWidth + 1]; return r; }"), [True, 1, True])
             if a.shots: pg.screenshot(path=os.path.join(a.shots, f'e2_{w}.png'))
