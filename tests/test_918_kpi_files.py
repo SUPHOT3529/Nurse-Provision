@@ -3,6 +3,7 @@
 # D1 first pass uploads every KPI file (xlsx/docx/pdf) with and without an owner, unique names, one folder   D2 nothing changed = no upload, also next open   D3 one document changed = only its files
 # D4 the month on screen never moves, no popup, no theme flash, no document saved   D5 each month has its own content   D6 incomplete data = no upload   D7 old bridge / wrong role = no upload
 # D8 failed file retried   D9 file deleted from Drive comes back   D10 valid non-blank files   D11 status bar + list on phone/desktop, not shown to nurses   D12 last fiscal year still synced in Oct-Dec
+# D13 (.947) a monthly disease register sent to Drive carries the document key, so its owner can open it
 # Pass = "ALL KPI-918 CASES PASSED"
 import argparse, os, re, base64, io, zipfile
 from playwright.sync_api import sync_playwright
@@ -62,6 +63,7 @@ with sync_playwright() as p:
         if a.dump:
             for k, v in D.items(): open(os.path.join(a.dump, k), 'wb').write(base64.b64decode(v))
         C(E + 'D2 again', pg.evaluate(RUN, True), 0)
+        C(E + 'D13 owner label', pg.evaluate("async () => { const o = []; for (const g of ['_sepsis', '_dm', '_pc', '_phlebitis']) { __up = []; await kpiExportCustomDzXlsx(g, 'silent_sync'); o.push(__D[__up[0]].permKey); __W = __W.filter(x => x.filename !== __up[0]); delete __D[__up[0]]; } return [...o, kpiWorkLb('KPI_Sepsis_รายเดือน_ธันวาคม_2569.xlsx')]; }"), ['sepsis', 'dm', 'pc', 'phlebitis', 'ทะเบียนผู้ป่วยของเดือนนี้'])   # .947
         pg.evaluate("() => { kpiFs.sig = ''; kpiFs.bridge = 0; }"); pg.clock.set_system_time('2027-01-20T10:12:00+07:00'); C(E + 'D2 reopen', pg.evaluate(RUN, False), 0)
         pg.evaluate("() => { __S.dm = { v: '9', data: { dm: { '2570': { '12': { admitTotal: 8 } } } } }; }"); pg.evaluate(RUN, True)
         C(E + 'D3', pg.evaluate("() => __up.slice().sort()"), ['DM_หอผู้ป่วยอายุรกรรมชาย_ปีงบ2570.xlsx', 'ร่าง_DM_2569-12.pdf', 'ร่าง_DM_2570-01.pdf'])   # .941: one draft per month, from the changed month on

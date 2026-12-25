@@ -4,6 +4,7 @@
 # S3 numbers shown = saved numbers, right order for paste   S4 no patient name/HN/AN in the dialog or clipboard   S5 blank is shown as blank, never as 0, and no block copy
 # S6 cancel = no status change   S7 not approved / changed after approval = refused   S8 hospital-total sheets carry the warning   S9 links: own link kept, bad link refused
 # S10 NSO + VAP/CAUTI/CLABSI fields saved and reloaded   S11 deleted Stroke sheet replaced even when the old link is stored, only for people with the document right, Care Map saved   S12 counters use 3 documents   S13 fits 390/820/1366
+# S14 (.947) satisfaction and NSO are optional, the 2569 files are named as last year's until the ward sets its own link
 # Pass = "ALL KPI-917 CASES PASSED"
 import argparse, os, sys, re, json
 from playwright.sync_api import sync_playwright
@@ -70,6 +71,8 @@ with sync_playwright() as p:
             C(E + f'S9 links {w}', pg.evaluate("() => [...document.querySelectorAll('.kcx-a a')].map(x => (x.href.match(/\\/d\\/(.{6})/) || [])[1])"), ['1-TZRF', '1qrQqt', '1WQceo', '1YTwwd', '1JOPK8'])
             if a.shots: pg.screenshot(path=f'{a.shots}/no_{w}.png')
             close(); pg.evaluate("() => { kpiDocCloud.P = Object.assign({}, kpiDocCloud.P, { pi: { v: 'p1', full: true, data: { piTot: { '2570': { '1': { el: 60, rk: 8, rd: 55 } } } } } }); }"); pg.evaluate(SENT, 'pi'); wait(); d = pg.evaluate(DLG); C(E + f'S3 pi {w}', d[1], ['📊 ยอดรายเดือน HAPI', ['60', '8', '55', '0', '1', '0', '0', '0', '0', '0'], False, True]); C(E + f'S4 pi {w}', pg.evaluate("() => /ลับ/.test(document.querySelector('.swal2-popup').innerHTML)"), False); close()
+            pg.evaluate("() => { __sub('no', 'approved'); }"); pg.evaluate(SENT, 'no'); wait(); C(E + f'S14 optional {w}', pg.evaluate("() => [kpiCentralMiss(kpiCentralPlan('no', '2570-01')), [...document.querySelectorAll('.kcx-s')].map(s => s.innerText.includes('ไฟล์ปีงบ 2569')), [...document.querySelectorAll('.kcx-s small')].slice(3).map(x => x.textContent), kpiCentralPlan('no', '2569-09').filter(x => x.old).length]"), [[], [False, False, False, True, True], ['คอลัมน์ "มค 70" · ไม่บังคับกรอก'] * 2, 0])
+            n0 = pg.evaluate(MARK); pg.evaluate("() => Swal.clickConfirm()"); wait(); C(E + f'S14 sent {w}', pg.evaluate(MARK) - n0, 1); close(); C(E + f'S14 own link {w}', pg.evaluate("() => { const L = kpiDocCloud.P.no.data; const o = L.noLinks; L.noLinks = { nso: 'https://example.com/n70' }; const r = kpiCentralPlan('no', '2570-01').map(x => x.old || 0); L.noLinks = o; return r; }"), [0, 0, 0, 2570, 0])
             n0 = pg.evaluate(MARK); pg.evaluate(SENT, 'sepsis'); wait(); C(E + f'S2 none {w}', [pg.evaluate(MARK) - n0, pg.evaluate("() => Swal.isVisible()")], [0, False])
             for st, chg, tx in (('waiting', False, 'ต้องให้หัวหน้าอนุมัติก่อน'), ('approved', True, 'ข้อมูลเปลี่ยนหลังอนุมัติ')):
                 pg.evaluate("([s, c]) => { __sub('pi', s, c); kpiOpenDzDoc('pi'); }", [st, chg]); wait(); pg.evaluate("() => document.getElementById('kdocSend').click()"); wait(); C(E + f'S7 {st} {w}', tx in pg.evaluate("() => document.querySelector('.swal2-popup').innerText"), True); close()
