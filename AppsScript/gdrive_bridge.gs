@@ -21,7 +21,7 @@
  * 5. กด Deploy → New deployment (หรือ Manage deployments → Edit → New version) → Web app
  *    - Execute as: Me · Who has access: Anyone
  * 6. นำ Web app URL (https://script.google.com/macros/s/.../exec) ไปวางในหน้า "ข้อมูลหน่วยงาน"
- * หมายเหตุ v2.9: แอดมินหอ (KPI_EDITORS) แก้และดูไฟล์ของเอกสารได้เท่าหัวหน้าหอ · ไฟล์รวมของปีงบ (ข้อมูลรวม, Service Profile) ให้ KPI_EDITORS ดูอย่างเดียวตั้งแต่สร้างไฟล์ · kpi_share_sync บอกจำนวนอีเมลและไฟล์ที่แชร์ไม่สำเร็จ · อ่านรายชื่อผู้รับผิดชอบไม่ได้ = ไม่ถอดสิทธิ์ใคร
+ * หมายเหตุ v2.9: แอดมินหอ (KPI_EDITORS) แก้และดูไฟล์ของเอกสารได้เท่าหัวหน้าหอ · ไฟล์รวมของปีงบ (ข้อมูลรวม, Service Profile, พึงพอใจผู้ใช้บริการ) ให้ KPI_EDITORS เป็น Editor เองเมื่อสร้างหรือซิงก์โฟลเดอร์ FILE KPI · kpi_share_sync บอกจำนวนอีเมลและไฟล์ที่แชร์ไม่สำเร็จ · อ่านรายชื่อผู้รับผิดชอบไม่ได้ = ไม่ถอดสิทธิ์ใคร
  * หมายเหตุ v2.8: ใน "FILE KPI <ปีงบ>" มีโฟลเดอร์ย่อย 12 เดือน เช่น "มกราคม 70" · ไฟล์ประจำเดือนเข้าโฟลเดอร์ของเดือนนั้นเอง (ดูจากชื่อไฟล์) · ไฟล์ไตรมาสอยู่ในเดือนสุดท้ายของไตรมาส · ไฟล์ของ 3 เอกสารที่ส่งส่วนกลางอยู่ใน "เอกสารส่วนกลาง" · ไฟล์ที่รวมทั้งปีอยู่ด้านนอก · ลิงก์เดิมใช้ได้เหมือนเดิม
  * หมายเหตุ v2.6: ไฟล์ในโฟลเดอร์ "FILE KPI <ปีงบ>" เขียนทับที่เดิม (ลิงก์และประวัติเวอร์ชันเดิม · ต้องเปิด Drive API ตามข้อ 4) · ถ้ามีคนแก้ไฟล์บน Drive เอง ระบบเก็บสำเนา "(แก้มือ …)" ก่อนเขียนทับ
  * หมายเหตุ v2.5 (R-09): คำสั่ง list กระทบยอดกับ Supabase อัตโนมัติ (อ่าน Drive อย่างเดียว · ปิดแถวที่ลบ/ถังขยะ/นอกโฟลเดอร์ด้วย soft-delete · คืน reconciled และ outOfScopeFiles เฉพาะชื่อ)
@@ -172,7 +172,7 @@ function doPost(e) {
       var items = [], months = null;
       if (isKpiFolder(filterCat)) {   // v2.7: ครบ 12 โฟลเดอร์เสมอ และเก็บไฟล์ที่ยังอยู่ด้านนอกเข้าเดือน (จำกัดเวลา รอบถัดไปทำต่อ)
         var lk = LockService.getScriptLock();
-        if (lk.tryLock(3000)) { try { months = kpiMonthTidy(ensureSubFolder(parentFolder, filterCat), filterCat, 6000); } catch (mErr) {} finally { lk.releaseLock(); } }
+        if (lk.tryLock(3000)) { try { var kd = ensureSubFolder(parentFolder, filterCat); months = kpiMonthTidy(kd, filterCat, 6000); kpiAdminFiles(kd, parseEditorEmails(props.getProperty('KPI_EDITORS'), allowedEmail)); } catch (mErr) {} finally { lk.releaseLock(); } }
       }
       collectFolderFiles(parentFolder, filterCat, '', items, limit, wardName);
       items.sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); });
@@ -378,7 +378,7 @@ function uploadKpiFile(root, props, sb, orgOwnerId, ownerEmail, wardName, body, 
     applyDlp(file, wardName, body.by, body.note, true, pk ? mergeEditorEmails(parseEditorEmails(props.getProperty('KPI_EDITORS'), ownerEmail), rpc.emails || [], ownerEmail) : []);
     file.setDescription(buildDesc(wardName, body.by, body.note) + ' [md5:' + md5Hex(bytes) + ']');
     if (pk) setFilePermKeyProp(file, pk);
-    else if (KPI_ADMIN_VIEW.test(name)) addViewersQuiet(file, parseEditorEmails(props.getProperty('KPI_EDITORS'), ownerEmail));
+    else if (isKpiAdminFile(name)) addAdminEditors(file, parseEditorEmails(props.getProperty('KPI_EDITORS'), ownerEmail));
     var rec = buildFileRecord(file, cat, '', fName, body, pk, wardName);
     rec.size_bytes = bytes.length;
     var synced = sbUpsertFiles(sb, orgOwnerId, [rec]);
@@ -744,26 +744,23 @@ function mergeEditorEmails(listA, listB, ownerEmail) {
   }
   return out;
 }
-var KPI_ADMIN_VIEW = /^(ข้อมูลรวม|Service_Profile)_.*_ปีงบ\d{4}\.(xlsx|pdf)$/;   // v2.9: ไฟล์รวมของปีงบ
+var KPI_ADMIN_FILE = /^(?:ข้อมูลรวม_.*_ปีงบ\d{4}\.xlsx|Service_Profile_.*_ปีงบ\d{4}\.pdf|พึงพอใจผู้ใช้บริการ.*ปีงบ ?\d{4}(?:\.xlsx)?)$/;   // v2.9: ไฟล์รวมของปีงบ (ไม่มี permKey) · สถิติรายบุคคลไม่อยู่ในรายการนี้
+function isKpiAdminFile(name) { var n = String(name || ''); return KPI_ADMIN_FILE.test(n.normalize ? n.normalize('NFC') : n); }
 function emailMap(users) {
   var m = {};
   for (var i = 0; i < users.length; i++) { var e = String(users[i].getEmail() || '').trim().toLowerCase(); if (e) m[e] = true; }
   return m;
 }
-function addViewersQuiet(file, emails) {   // ดูอย่างเดียว · ข้ามคนที่มีสิทธิ์อยู่แล้ว จึงไม่ลดสิทธิ์ใคร · อ่านสิทธิ์เดิมไม่ได้ = ไม่แตะ
-  if (!emails.length) return;
-  var ed, vw;
-  try { ed = emailMap(file.getEditors()); vw = emailMap(file.getViewers()); } catch (e0) { return; }
-  for (var i = 0; i < emails.length; i++) {
-    if (ed[emails[i]] || vw[emails[i]]) continue;
-    try {
-      if (typeof Drive !== 'undefined' && Drive.Permissions && typeof Drive.Permissions.create === 'function') {
-        Drive.Permissions.create({ type: 'user', role: 'reader', emailAddress: emails[i] }, file.getId(), { sendNotificationEmail: false });
-        continue;
-      }
-    } catch (e1) {}
-    try { file.addViewer(emails[i]); } catch (e2) {}
-  }
+function addAdminEditors(file, emails) {   // แอดมินหอ = หัวหน้าหอ · เพิ่มเฉพาะคนที่ยังไม่ใช่ Editor · อ่านสิทธิ์เดิมไม่ได้ = ไม่แตะ · ไม่ถอนสิทธิ์ใคร
+  var ed, n = 0; if (!emails.length) return 0;
+  try { ed = emailMap(file.getEditors()); } catch (e0) { return 0; }
+  for (var i = 0; i < emails.length; i++) if (!ed[emails[i]] && addEditorQuiet(file, emails[i])) n++;
+  return n;
+}
+function kpiAdminFiles(dir, emails) {   // ไฟล์รวมที่คนวางเองหรือคัดลอกจากปีก่อน (เช่น ชีตพึงพอใจ) ก็ได้สิทธิ์เมื่อซิงก์
+  var n = 0, D = [dir], cd = dir.getFoldersByName(KPI_CEN_DIR); while (cd.hasNext()) { var c = cd.next(); if (!c.isTrashed()) D.push(c); }
+  for (var k = 0; k < D.length; k++) for (var it = D[k].getFiles(); it.hasNext();) { var f = it.next(); if (isKpiAdminFile(f.getName()) && !f.isTrashed()) n += addAdminEditors(f, emails); }
+  return n;
 }
 function addEditorQuiet(file, email) {
   try {
