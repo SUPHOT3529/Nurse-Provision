@@ -43,6 +43,7 @@ function extractFn(src, name) {
 }
 
 const fnNames = [
+  'accSelOff', // .946
   'renderAccountsPage',
   'accDetailHTML',
   'accDelete',

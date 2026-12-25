@@ -47,15 +47,16 @@ function extractFn(name) {
 const code = [
   extractLineFn('mEsc'),
   extractFn('shouldForcePwChange'),
+  extractFn('authBack946'),
   extractFn('onCloudAuthed'),
 ].join('\n\n');
 
-function makeAuthedHarness(cachedProfile) {
+function makeAuthedHarness(cachedProfile, status = 0) {
   const store = new Map();
   if (cachedProfile !== null) {
     store.set('smnc_profile_cache', JSON.stringify(cachedProfile));
   }
-  let forceModalOpened = 0;
+  let forceModalOpened = 0, gateShown = 0, signedOut = 0; const msgs = [];
   let loadFromCloudCalled = 0;
   const ctx = {
     console: { ...console, error: () => {}, warn: () => {}, log: () => {} },
@@ -79,9 +80,10 @@ function makeAuthedHarness(cachedProfile) {
     },
     location: { reload: () => {} },
     document: {
-      getElementById: () => ({ classList: { add: () => {}, remove: () => {} } }),
+      getElementById: (id) => ({ classList: { add: () => {}, remove: () => { if (id === 'authGate') gateShown++; } } }),
       body: { classList: { add: () => {}, remove: () => {} } },
     },
+    sessQuiet: false, sessStop: () => {}, setTimeout: (f) => f(), showAuthErr: (m) => msgs.push(m),
     readCloudBase: () => null,
     updateUserBadgeUI: () => {},
     applyRoleVisibility: () => {},
@@ -97,10 +99,11 @@ function makeAuthedHarness(cachedProfile) {
     presStart: () => {},
     rejectCancelledAccount: async () => {},
     supabaseClient: {
+      auth: { signOut: async () => { signedOut++; } },
       from: () => ({
         select: () => ({
           eq: () => ({
-            maybeSingle: async () => ({ data: null, error: new Error('network down') }),
+            maybeSingle: async () => ({ data: null, error: new Error('network down'), status }),
           }),
         }),
       }),
@@ -109,7 +112,7 @@ function makeAuthedHarness(cachedProfile) {
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
   return {
-    ctx,
+    ctx, msgs, gate: () => gateShown, signedOut: () => signedOut,
     getForceModalOpened: () => forceModalOpened,
     getLoadFromCloudCalled: () => loadFromCloudCalled,
   };
@@ -128,36 +131,49 @@ async function run() {
     }
   }
 
-  // F6-2a: profileErr + cached nurse with pwMustChange=false -> MUST force password change
-  await test('F6-2a. profileErr + cached nurse (pwMustChange=false) -> forced into forcePwModal', async () => {
-    const h = makeAuthedHarness({
-      id: 'u-n1', orgOwnerId: 'org-1', role: 'nurse', username: 'nurse1', displayName: 'N1', nurseId: 'N1', pwMustChange: false,
-    });
-    await h.ctx.onCloudAuthed({ id: 'u-n1', email: 'nurse1@ward.local' }, false);
-    assert.strictEqual(h.ctx.currentLocalUser.pwMustChange, true, 'must ignore stale false cache');
-    assert.strictEqual(h.getForceModalOpened(), 1, 'must open force password modal');
-    assert.strictEqual(h.getLoadFromCloudCalled(), 0, 'must block entering app');
+  // F6-2a: .946 อ่านโปรไฟล์ไม่ได้ -> ห้ามเข้าแอป กลับหน้าเข้าสู่ระบบพร้อมสาเหตุ
+  await test('F6-2a. profileErr + cached nurse (false) -> blocked, back to login', async () => {
+    for (const st of [0, 403]) {
+      const h = makeAuthedHarness({ id: 'u-n1', orgOwnerId: 'org-1', role: 'nurse', username: 'nurse1', displayName: 'N1', nurseId: 'N1', pwMustChange: false }, st);
+      await h.ctx.onCloudAuthed({ id: 'u-n1', email: 'x@ward.local' }, false);
+      assert.strictEqual(h.ctx.currentLocalUser, null, 'must not keep a usable user');
+      assert.strictEqual(h.ctx.currentUser, null);
+      assert.strictEqual(h.getLoadFromCloudCalled(), 0, 'must block entering app');
+      assert.strictEqual(h.getForceModalOpened(), 0, 'no misleading password form');
+      assert.strictEqual(h.gate(), 1, 'login gate shown');
+      assert.strictEqual(h.signedOut(), st === 403 ? 1 : 0);
+      assert.ok(h.msgs[0].includes(st === 403 ? 'หมดเวลา' : 'เชื่อมต่อระบบไม่ได้'));
+    }
   });
 
-  // F6-2b: profileErr + cached nurse with pwMustChange=true -> MUST force password change
-  await test('F6-2b. profileErr + cached nurse (pwMustChange=true) -> forced into forcePwModal', async () => {
-    const h = makeAuthedHarness({
-      id: 'u-n1', orgOwnerId: 'org-1', role: 'nurse', username: 'nurse1', displayName: 'N1', nurseId: 'N1', pwMustChange: true,
-    });
-    await h.ctx.onCloudAuthed({ id: 'u-n1', email: 'nurse1@ward.local' }, false);
-    assert.strictEqual(h.ctx.currentLocalUser.pwMustChange, true);
-    assert.strictEqual(h.getForceModalOpened(), 1);
-    assert.strictEqual(h.getLoadFromCloudCalled(), 0);
+  // F6-2b: .946 อ่านโปรไฟล์ไม่ได้ -> ห้ามเข้าแอป กลับหน้าเข้าสู่ระบบพร้อมสาเหตุ
+  await test('F6-2b. profileErr + cached nurse (true) -> blocked, back to login', async () => {
+    for (const st of [0, 403]) {
+      const h = makeAuthedHarness({ id: 'u-n1', orgOwnerId: 'org-1', role: 'nurse', username: 'nurse1', displayName: 'N1', nurseId: 'N1', pwMustChange: true }, st);
+      await h.ctx.onCloudAuthed({ id: 'u-n1', email: 'x@ward.local' }, false);
+      assert.strictEqual(h.ctx.currentLocalUser, null, 'must not keep a usable user');
+      assert.strictEqual(h.ctx.currentUser, null);
+      assert.strictEqual(h.getLoadFromCloudCalled(), 0, 'must block entering app');
+      assert.strictEqual(h.getForceModalOpened(), 0, 'no misleading password form');
+      assert.strictEqual(h.gate(), 1, 'login gate shown');
+      assert.strictEqual(h.signedOut(), st === 403 ? 1 : 0);
+      assert.ok(h.msgs[0].includes(st === 403 ? 'หมดเวลา' : 'เชื่อมต่อระบบไม่ได้'));
+    }
   });
 
-  // F6-2c: profileErr + NO cache -> fallback nurse MUST force password change
-  await test('F6-2c. profileErr + no cache -> fallback nurse forced into forcePwModal', async () => {
-    const h = makeAuthedHarness(null);
-    await h.ctx.onCloudAuthed({ id: 'u-n2', email: 'nurse2@ward.local' }, false);
-    assert.strictEqual(h.ctx.currentLocalUser.role, 'nurse');
-    assert.strictEqual(h.ctx.currentLocalUser.pwMustChange, true);
-    assert.strictEqual(h.getForceModalOpened(), 1);
-    assert.strictEqual(h.getLoadFromCloudCalled(), 0);
+  // F6-2c: .946 อ่านโปรไฟล์ไม่ได้ -> ห้ามเข้าแอป กลับหน้าเข้าสู่ระบบพร้อมสาเหตุ
+  await test('F6-2c. profileErr + no cache -> blocked, back to login', async () => {
+    for (const st of [0, 403]) {
+      const h = makeAuthedHarness(null, st);
+      await h.ctx.onCloudAuthed({ id: 'u-n2', email: 'x@ward.local' }, false);
+      assert.strictEqual(h.ctx.currentLocalUser, null, 'must not keep a usable user');
+      assert.strictEqual(h.ctx.currentUser, null);
+      assert.strictEqual(h.getLoadFromCloudCalled(), 0, 'must block entering app');
+      assert.strictEqual(h.getForceModalOpened(), 0, 'no misleading password form');
+      assert.strictEqual(h.gate(), 1, 'login gate shown');
+      assert.strictEqual(h.signedOut(), st === 403 ? 1 : 0);
+      assert.ok(h.msgs[0].includes(st === 403 ? 'หมดเวลา' : 'เชื่อมต่อระบบไม่ได้'));
+    }
   });
 
   // F6-2d: profileErr + cached admin -> admin MUST NOT be forced

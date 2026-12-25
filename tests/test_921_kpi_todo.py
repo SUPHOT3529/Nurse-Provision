@@ -39,20 +39,28 @@ with sync_playwright() as p:
         C(E + 'T1 owner', pg.evaluate(G), {'fix': ['1'], 'ver': ['dm'], 'rej': ['dm'], 'cen': ['no'], 'chg': ['stat'], 'due': ['ic', 'pc', 'phlebitis'], 'ev': ['1']})
         C(E + 'T8', pg.evaluate("() => { kpiP1State.subsOk = false; const r = kpiTodoList().map(x => x.g); kpiP1State.subsOk = true; return r; }"), ['fix', 'ver', 'ev'])
         C(E + 'T3', pg.evaluate("() => { const L = () => kpiTodoList().filter(x => /^due/.test(x.g)).map(x => x.k + '|' + x.t.split(' · ')[1]), a = L(); kpiP1State.settings.extra_json.due = { pc: [15, 0], ic: [2, 0] }; const b = L(); const t = [kpiP1DueLabel({ yBE: 2569, m: 12 }, 'pc'), kpiP1DueLabel({ yBE: 2569, m: 12 }, 'ic')]; kpiP1State.settings.extra_json = {}; return [a, b, t]; }"),
-          [['pc|อีก 1 วัน', 'phlebitis|อีก 1 วัน', 'ic|อีก 1 วัน'], ['phlebitis|อีก 1 วัน', 'ic|เลยกำหนด 2 วัน'], ['ส่งหัวหน้า 15 ม.ค. 70', 'ส่งหัวหน้า 2 ม.ค. 70 · ส่วนกลาง 10 ม.ค. 70']])
+          [['pc|อีก 1 วัน', 'phlebitis|อีก 1 วัน', 'ic|อีก 1 วัน'], ['ic|เลยกำหนด 2 วัน', 'phlebitis|อีก 1 วัน'], ['ส่งหัวหน้า 15 ม.ค. 70', 'ส่งหัวหน้า 2 ม.ค. 70 · ส่วนกลาง 10 ม.ค. 70']])
         # T4/T5: waits behind another dialog, then once only
         pg.evaluate("() => { switchTab('dashboard'); const g = document.getElementById('authGate'), c = g.className; g.style.display = ''; g.className = ''; window.__gate = kpiTodoPop(); g.className = c; g.style.display = 'none'; Swal.fire('x'); kpiTodo.pop = true; kpiTodoDue(); }"); C(E + 'T4 waits', pg.evaluate("() => [__gate, kpiTodo.pop, Swal.getTitle().textContent]"), [False, True, 'x'])
         pg.evaluate("() => Swal.close()"); pg.clock.run_for(1500); pg.wait_for_timeout(600); gone(pg); pg.evaluate("() => kpiTodoDue()"); pg.clock.run_for(500)
-        C(E + 'T4 popup', pg.evaluate("() => [kpiTodo.pop, Swal.getTitle().textContent, document.querySelectorAll('.kp1-pop .kp1-todo-item').length, document.querySelector('.kp1-pop').textContent.includes('ค้างประเมิน')]"), [False, '📌 งาน KPI ของคุณ 8 รายการ', 6, False])
+        # .946: the home card already lists the same work, so no popup over it; every other page still gets the popup
+        C(E + "T4 no popup over the home card (.946)", pg.evaluate("() => [kpiTodo.pop, Swal.isVisible(), document.getElementById('dashKpi').getClientRects().length > 0, document.querySelectorAll('#dashKpi [data-k], #dashKpi [data-pk]').length > 0, document.getElementById('badgeKpi').textContent]"), [False, False, True, True, "9"])
+        pg.evaluate("() => { switchTab('swaps'); }"); pg.clock.run_for(1500); pg.wait_for_timeout(400); gone(pg)
+        pg.evaluate("() => { kpiTodo.popped = ''; try { localStorage.removeItem(kpiTodoKey()); } catch (e) {} kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500)
+        C(E + 'T4 popup', pg.evaluate("() => [kpiTodo.pop, Swal.getTitle().textContent, document.querySelectorAll('.swal2-popup .kp1-pop .kp1-todo-item').length, document.querySelector('.swal2-popup .kp1-pop').textContent.includes('ค้างประเมิน')]"), [False, '📌 งาน KPI ของคุณ 9 รายการ', 9, True])
         C(E + 'T5', pg.evaluate("() => ['badgeKpi', 'mBadgeKpi'].map(i => document.getElementById(i).textContent + document.getElementById(i).style.display)"), ['9', '9'])
         C(E + 'T10 popup', pg.evaluate(FIT), True)
         if a.shots: pg.wait_for_timeout(700); pg.screenshot(path=f'{a.shots}/921_popup_390.png')
         # T7: open the document of that month from the popup
-        pg.click('.kp1-pop [data-pk="no"]'); pg.clock.run_for(2000); pg.wait_for_timeout(300)
-        C(E + 'T7 doc', pg.evaluate("() => { const c = document.querySelector('#kpiWrap .kp1-dcard[data-doc=\"no\"]'), r = c && c.getBoundingClientRect(); return [curTabName, kpiView, kpiYm.yBE + '-' + kpiYm.m, !!r && r.top >= 0 && r.bottom <= innerHeight]; }"), ['kpi', 'docs', '2569-12', True])
+        pg.click('.swal2-popup .kp1-pop [data-pk="no"]'); pg.clock.run_for(2000); pg.wait_for_timeout(300)
+        C(E + 'T7 doc', pg.evaluate("() => { const c = document.querySelector('#kpiWrap .kp1-dcard[data-doc=\"no\"]'), r = c && c.getBoundingClientRect(); return [curTabName, kpiView, kpiYm.yBE + '-' + kpiYm.m, !!r && r.top >= 0 && r.top < innerHeight * .5]; }"), ['kpi', 'docs', '2569-12', True])
         gone(pg); pg.evaluate("() => { kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500); C(E + 'T4 once', pg.evaluate("() => [kpiTodo.pop, Swal.isVisible()]"), [False, False])
-        pg.evaluate("() => { kpiP1State.fixRequests[0].updated_at = 'again'; kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500); C(E + 'T4 sent back', pg.evaluate("() => Swal.getTitle().textContent"), '📌 งาน KPI ของคุณ 1 รายการ')
-        pg.click('.kp1-pop [data-k="p1-td"]'); pg.clock.run_for(2000); pg.wait_for_timeout(300); C(E + 'T7 case', pg.evaluate("() => [!!document.querySelector('.swal2-popup, .kpi-sheet, #kpiWrap form, #kpiWrap [data-k=\"reg-close\"]') || kpiView]"), [True])
+        pg.evaluate("() => { kpiP1State.fixRequests[0].updated_at = 'again'; kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500); C(E + 'T4 sent back = toast only (.946)', pg.evaluate("() => [Swal.isVisible() && !!document.querySelector('.swal2-popup .kp1-pop'), document.body.textContent.includes('มีงาน KPI ใหม่ 1 รายการ')]"), [False, True])
+        pg.evaluate("() => { switchTab('kpi'); kpiView = 'docs'; renderKpi(); }"); pg.clock.run_for(1500); pg.wait_for_timeout(400); gone(pg)
+        C(E + 'T4 no popup over the KPI pages (.946)', pg.evaluate("() => { kpiTodo.popped = ''; try { localStorage.removeItem(kpiTodoKey()); } catch (e) {} kpiTodo.pop = true; kpiTodoDue(); return [kpiTodo.pop, Swal.isVisible(), ((document.getElementById('uiToast') || {}).textContent || '').startsWith('📌 มีงาน KPI ใหม่ ' + kpiTodoRows(kpiTodoList().filter(x => !x.late), 1).length + ' รายการ') || [document.getElementById('uiToast').textContent, !!document.querySelector('#kpiWrap .kp1-td-h, #kpiWrap .kp1-one946')]]; }"), [False, False, True])
+        pg.evaluate("() => { switchTab('swaps'); }"); pg.clock.run_for(1500); pg.wait_for_timeout(400); gone(pg)
+        pg.evaluate("() => { kpiTodo.popped = ''; try { localStorage.removeItem(kpiTodoKey()); } catch (e) {} kpiTodo.pop = true; kpiTodoDue(); }"); pg.clock.run_for(500)
+        pg.click('.swal2-popup .kp1-pop [data-k="p1-td"][data-id]'); pg.clock.run_for(2000); pg.wait_for_timeout(300); C(E + 'T7 case', pg.evaluate("() => [!!document.querySelector('.swal2-popup, .kpi-sheet, #kpiWrap form, #kpiWrap [data-k=\"reg-close\"]') || kpiView]"), [True])
         end(pg, 'owner')
         pg = page('head'); C(E + 'T1 head', pg.evaluate(G), {'wait': ['pi', 'sepsis']})
         for t, exp in (('2027-01-01', 0), ('2027-01-02', 1), ('2027-01-20', 1)):
@@ -74,9 +82,9 @@ with sync_playwright() as p:
                     if v == 'my' and role == 'head': continue
                     for dk in (False, True):
                         pg.evaluate("([v, d]) => { document.documentElement.classList.toggle('dk', d); kpiView = v; renderKpi(); }", [v, dk]); pg.clock.run_for(1500); pg.wait_for_timeout(200)
-                        C(E + f'T10 {w} {role} {v} {dk}', pg.evaluate("() => [document.documentElement.scrollWidth <= innerWidth + 1, document.querySelectorAll('#kpiWrap .kp1-td-h').length, [...document.querySelectorAll('#kpiWrap .kp1-todo-item')].every(e => e.scrollWidth <= e.clientWidth + 1)]"), [True, 1, True])
+                        C(E + f'T10 {w} {role} {v} {dk}', pg.evaluate("() => [document.documentElement.scrollWidth <= innerWidth + 1, document.querySelectorAll('#kpiWrap .kp1-td-h, #kpiWrap .kp1-one946').length, [...document.querySelectorAll('#kpiWrap .kp1-todo-item')].every(e => e.scrollWidth <= e.clientWidth + 1)]"), [True, 1, True])
                         if a.shots: pg.screenshot(path=f"{a.shots}/921_{role}_{v}_{w}{'_dk' if dk else ''}.png")
-                C(E + f'T11 {w} {role}', pg.evaluate("() => { const V = e => e && e.getClientRects().length > 0, t = document.querySelector('.kpi-head .sh-ttl').getBoundingClientRect(), top = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2); return [[...document.querySelectorAll('[role=tablist]')].filter(e => V(e) && e.querySelector('[data-v=\"reg\"]')).length, !!top.closest('.sh-ttl')]; }"), [1, True])
+                C(E + f'T11 {w} {role}', pg.evaluate("() => { const V = e => e && e.getClientRects().length > 0, t = document.querySelector('.kpi-head .sh-ttl').getBoundingClientRect(), top = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2); return [[...document.querySelectorAll('[role=tablist]')].filter(e => V(e) && e.querySelector('[data-v=\"reg\"]')).length, !!top.closest('.sh-ttl') && !Swal.isVisible()]; }"), [1, True])
                 if role == 'head':
                     pg.evaluate("() => { document.documentElement.classList.remove('dk'); kpiView = 'cfg'; renderKpi(); }"); pg.clock.run_for(500); pg.evaluate("() => { const d = document.querySelector('.kp1-dued'); d.open = true; d.scrollIntoView(); }")
                     C(E + f'T10 cfg {w}', pg.evaluate("() => [document.documentElement.scrollWidth <= innerWidth + 1, document.querySelectorAll('[data-due]').length]"), [True, 15])

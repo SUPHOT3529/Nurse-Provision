@@ -166,7 +166,7 @@
   },
   {
     "fn": "swConfirmRequest",
-    "expr": "selfSw ? swxPair(A, `${d} ${moC} ⇄ ${dB} ${moC}`, null, null, 'สลับเวรของตัวเอง') : (() => { const xx = swAfter(yBE, m, me, rcvNid, d, dB, part); // build .530 return swxPair(A, `${d} ${moC} · ${mEsc(swCode(yBE, m, me, d) || 'X')}`, B, [`${dB} ${moC} · ${mEsc(swCode(yBE, m, rcvNid, dB) || 'X')}`, `รหัส ${mEsc(B.staffCode || '-')} · ${mEsc(swPosOf(B) || '-')}`]) + `<div class=\"swx-ot\" style=\"margin-top:8px\">${pmo && pmo.full ? '⇆ แลกทั้งช่อง' : `${a ? 'ให้ ' + swWord(a) : 'รับเวรเพื่อน'} · ${b ? 'รับ ' + swWord(b) : 'เพื่อนขึ้นแทน'}`}</div>` + swxGrid(m, [{ nm: mShortName(A.name), k: 'a', from: q => swCode(yBE, m, me, q), to: xx.A }, { nm: mShortName(B.name), k: 'b', from: q => swCode(yBE, m, rcvNid, q), to: xx.B }], [d, dB]); })()",
+    "expr": "selfSw ? swxPair(A, `${d} ${moC} ⇄ ${dB} ${moC}`, null, null, 'สลับเวรของตัวเอง') : (() => { const xx = swAfter(yBE, m, me, rcvNid, d, dB, part); // build .530 return swxPair(A, `${d} ${moC} · ${mEsc(swCode(yBE, m, me, d) || '-')}`, B, [`${dB} ${moC} · ${mEsc(swCode(yBE, m, rcvNid, dB) || '-')}`, `รหัส ${mEsc(B.staffCode || '-')} · ${mEsc(swPosOf(B) || '-')}`]) + `<div class=\"swx-ot\" style=\"margin-top:8px\">${pmo && pmo.full ? '⇆ แลกทั้งช่อง' : `${a ? 'ให้ ' + swWord(a) : 'รับเวรเพื่อน'} · ${b ? 'รับ ' + swWord(b) : 'เพื่อนขึ้นแทน'}`}</div>` + swxGrid(m, [{ nm: mShortName(A.name), k: 'a', from: q => swCode(yBE, m, me, q), to: xx.A }, { nm: mShortName(B.name), k: 'b', from: q => swCode(yBE, m, rcvNid, q), to: xx.B }], [d, dB]); })()",
     "reason": "A1 swxGrid() L33703: mEsc(swxFn(r.nm)) และ swxPair() L33695: mEsc(code)/mEsc(first)"
   },
   {

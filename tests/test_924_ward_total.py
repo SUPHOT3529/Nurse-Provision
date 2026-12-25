@@ -47,7 +47,11 @@ with sync_playwright() as p:
         C(E + 'W4', pg.evaluate("() => { const st = kpiDocStore(), i = kpiDocIcEffective(st, 'X', '2570', 1), n = kpiDocNoEffective({ no: {}, ic: {}, icByDept: {} }, '2570', 1), s = kpiDocStatEffMonth({}); return [i.dc, i.days, n.days, n.prevDc, s.total, s.newAdm, s.bedDays]; }"), [''] * 7)
         C(E + 'W5', pg.evaluate("() => { const a = kpiHapiAt('2027-01-15'); kpiDocCloud.P.pi.data.piTot['2570']['1'].sv = 50; const b = kpiHapiAt('2027-01-15'); return [[a.n, a.den, a.pct], [b.n, b.den, b.pct]]; }"), [[1, None, None], [1, 50, 2]])
         C(E + 'W6 owner', pg.evaluate("() => [kpiDzSubKey('pi'), kpiDzSubKey('_stroke'), kpiDzSubKey('_stemi'), typeof kpiDzSendToHead]"), ['pi', '_stroke', '', 'undefined'])
-        C(E + 'W6 submits', pg.evaluate("async () => { __log.length = 0; await kpiDzSubmit('pi'); return __log.filter(x => x[0] === 'kpi_doc_submit').map(x => [x[1].p_perm_key, x[1].p_period_key]); }"), [['pi', '2570-01']])
+        pg.evaluate("() => { __log.length = 0; window.__w6 = 0; kpiDzSubmit('pi').then(() => { __w6 = 1; }); }")   # .946 asks first when cases are incomplete: wait for that dialog, then "ส่งตรวจเลย"
+        for _ in range(100):
+            if pg.evaluate("() => { if (!__w6 && Swal.isVisible() && /^(ยังลงไม่ครบ|ยอดส่งส่วนกลางยังไม่ครบ)/.test(Swal.getTitle().textContent)) Swal.clickDeny(); return __w6; }"): break
+            pg.clock.run_for(100); pg.wait_for_timeout(100)
+        C(E + 'W6 submits', pg.evaluate("() => __log.filter(x => x[0] === 'kpi_doc_submit').map(x => [x[1].p_perm_key, x[1].p_period_key])"), [['pi', '2570-01']])
         C(E + 'W6 once sent', pg.evaluate("() => { kpiP1State.submissions = [{ perm_key: 'pi', period_key: '2570-01', status: 'waiting', version_no: 1 }]; return kpiDzSubKey('pi'); }"), ''); C(E + 'owner errors', pg.errs, []); pg.context.close()
         pg = page('nurse'); C(E + 'W3 W6 nurse', pg.evaluate("() => [kpiDzSubKey('pi'), kpiHapiHTML(kpiYm).includes('p1-pitot')]"), ['', False]); C(E + 'nurse errors', pg.errs, []); br.close()
 if fails: raise SystemExit('FAILED: ' + ', '.join(fails))

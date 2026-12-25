@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # .932 KPI sub-tab strip and one-line headers on a phone · Reviewer fixture (fake patients)
-# J1 the admin tab is named Job Status on phone and computer, one line, not cut   J2 a tapped sub-tab stays fully in view (Job Status and documents)   J3 a redraw by live sync keeps the strip where the finger left it   J4 coming back to the page shows the selected sub-tab   J5 KPI header and the extra-disease card header are one line on a phone, nothing cut off the page; the computer keeps the full words
+# J1 the admin tab is named สถานะ on phone, สถานะงาน on computer (.946), one line, not cut   J2 a tapped sub-tab stays fully in view (Job Status and documents)   J3 a redraw by live sync keeps the strip where the finger left it   J4 coming back to the page shows the selected sub-tab   J5 KPI header and the extra-disease card header are one line on a phone, nothing cut off the page; the computer keeps the full words
 # Pass = "ALL UI-932 CASES PASSED"
 import argparse, os, re
 from playwright.sync_api import sync_playwright
@@ -27,7 +27,7 @@ with sync_playwright() as p:
         if not pg.evaluate("() => typeof kpiAllPeople === 'function'"): print('J932_FAIL no .928 functions in this build'); fails.append('J0'); break
         pg.evaluate(SETUP, ['admin', False, {}]); pg.evaluate(DATA)
         pg.evaluate("async () => { currentLocalUser = { id: 'admin', role: 'admin', username: 'admin', active: true, nurseId: null }; switchTab('kpi'); kpiView = 'all'; kpiAll.r = 'flow'; await renderKpi(); }")
-        for w in (390, 320, 1366): pg.set_viewport_size({'width': w, 'height': 844}); pg.wait_for_timeout(250); C(E + f'J1 {w}', pg.evaluate(NAME), [['Job Status', 1, True]])
+        for w in (390, 320, 1366): pg.set_viewport_size({'width': w, 'height': 844}); pg.wait_for_timeout(250); C(E + f'J1 {w}', pg.evaluate(NAME), [['สถานะงาน' if w == 1366 else 'สถานะ', 1, True]])
         pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(250)
         for v in ('nurse', 'owner', 'head', 'nurse', 'flow', 'all'): pg.click(f'[data-k="all-r"][data-v="{v}"]'); pg.wait_for_timeout(200); C(E + f'J2 {v}', pg.evaluate(SEE), [v, True])
         pg.click('[data-k="all-r"][data-v="nurse"]'); pg.wait_for_timeout(200)

@@ -54,6 +54,7 @@ const extractedCode = [
   extractFn('openForcePwModal'),
   extractFn('openMyCredDialog'),
   extractFn('myAccErrText'),
+  extractFn('accSelOff'),   // .946
   extractFn('accRenderList'),
 ].join('\n\n');
 
@@ -176,6 +177,7 @@ function makeHarness(opts = {}) {
     LOCAL_PROFILE_CACHE_KEY: 'smnc_profile_cache',
     SESSION_SID_KEY: 'smnc_session_sid',
     sessQuiet: false,
+    accQuery: '', accFilter: 'all', accSel: null, accLastPw: null, accDirtyParts: () => ({}),   // .946
     forcePwFailCount: 0,
     forcePwOldPassword: '',
     forcePwWired: false,
