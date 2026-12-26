@@ -156,12 +156,12 @@
   },
   {
     "fn": "swFormTable",
-    "expr": "row(r.kind === 'head' ? 'ผู้ถูกเปลี่ยนเวร' : swIsSelf(r) ? 'ผู้ขอ (สลับเวรของตัวเอง)' : 'ผู้ขอแลกเวร', r.req_name, r.req_pos, swAF(r), swFdA(r), swReqTo(r), swToDateA(r))",
+    "expr": "row(r.kind === 'head' ? 'ผู้ถูกเปลี่ยนเวร' : swIsSelf(r) ? 'ผู้ขอ (สลับเวรของตัวเอง)' : 'ผู้ขอแลกเวร', r.req_name, r.req_pos, swAF(r), swFdA(r), swReqTo(r), swTdA(r))",
     "reason": "A1 row() L33919: mEsc(name || '') และ mEsc(pos || '')"
   },
   {
     "fn": "swFormTable",
-    "expr": "swRcvOn(r) ? row('ผู้รับแลกเวร', r.rcv_name, r.rcv_pos, swBF(r), r.rcv_date, swRcvTo(r), swTdB(r)) : ''",
+    "expr": "swRcvOn(r) ? row('ผู้รับแลกเวร', r.rcv_name, r.rcv_pos, swBF(r), swFdB(r), swRcvTo(r), swTdB(r)) : ''",
     "reason": "A1 row() L33919: mEsc(name || '') และ mEsc(pos || '')"
   },
   {
