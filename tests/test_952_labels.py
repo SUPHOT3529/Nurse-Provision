@@ -20,7 +20,9 @@ with sync_playwright() as p:
         br = getattr(p, eng).launch(); E = f'[{eng}] '
         cx = br.new_context(viewport={'width': 393, 'height': 852}, has_touch=True, timezone_id='Asia/Bangkok'); pg = cx.new_page(); pg.clock.install(time='2026-12-26T18:35:00+07:00'); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.route('**/*', lambda r: r.fulfill(status=200, content_type='application/javascript', headers={'access-control-allow-origin': '*'}, body=SWAL) if 'sweetalert2' in r.request.url else r.continue_() if r.request.url.startswith(('file:', 'data:', 'blob:', 'about:')) else r.abort())
-        pg.goto('file://' + path); pg.wait_for_timeout(1500); ev = pg.evaluate; ev(SETUP, ['head', False, {}]); ev(DATA); ev(HELP); ev(LINES); ev("() => switchTab('kpi')"); pg.clock.run_for(600); pg.wait_for_timeout(200)
+        pg.goto('file://' + path); pg.wait_for_timeout(1500); ev = pg.evaluate
+        if not ev("() => typeof kpiDocCloud !== 'undefined' && typeof kpiCanEditDoc === 'function'"): print('K952_FAIL not in this build'); fails.append('L0'); break
+        ev(SETUP, ['head', False, {}]); ev(DATA); ev(HELP); ev(LINES); ev("() => switchTab('kpi')"); pg.clock.run_for(600); pg.wait_for_timeout(200)
         for w in (320, 393, 1366):
             pg.set_viewport_size({'width': w, 'height': 852})
             for role in ('head', 'nurse'):

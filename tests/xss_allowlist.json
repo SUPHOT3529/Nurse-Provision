@@ -188,5 +188,25 @@
     "fn": "amMailPaint",
     "expr": "amFico(f.name, f.mime)",
     "reason": "A2 amFico() L38684: คืนเฉพาะอิโมจิคงที่ตามนามสกุลไฟล์ (ไม่คืนค่า f.name)"
+  },
+  {
+    "fn": "renderSchedule",
+    "expr": "posTx(n.position)",
+    "reason": "A1 posTx(): <span>${mEsc(p).replace(...)}</span> - ผ่าน mEsc ก่อนเสมอ"
+  },
+  {
+    "fn": "renderLeaves",
+    "expr": "posTx(n.position)",
+    "reason": "A1 posTx(): <span>${mEsc(p).replace(...)}</span> - ผ่าน mEsc ก่อนเสมอ"
+  },
+  {
+    "fn": "renderCombinedSchedule",
+    "expr": "posTx(n.position)",
+    "reason": "A1 posTx(): <span>${mEsc(p).replace(...)}</span> - ผ่าน mEsc ก่อนเสมอ"
+  },
+  {
+    "fn": "renderOTSchedule",
+    "expr": "posTx(n.position)",
+    "reason": "A1 posTx(): <span>${mEsc(p).replace(...)}</span> - ผ่าน mEsc ก่อนเสมอ"
   }
 ]

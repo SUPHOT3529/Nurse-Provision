@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+# .952 what the four roles reported · Reviewer fixture (fake people)
+# N1 numbers changed while a document waits for review: nurse and head see old → new, also in the approve question; nothing shown when equal, for an old copy without numbers, or when not waiting   N2 HAPI ward totals are on the first page of the file, same as on the card   N3 approved but changed = amber label, all labels one size
+# N4 the medical-record average is one number everywhere   N5 the add-patient warning is in view and goes to the empty field   N6 a case of another nurse says view only   N7 the level labels are one size   N8 transfer starts with no nurse chosen   N9 dates in the swap form stay on one line   N10 a nurse without documents sees why the list is empty   N11 the long button is one line on a phone   N12 the card redraws after the file is stored
+# Pass = "ALL KPI-952B CASES PASSED"
+import argparse, os, re
+from playwright.sync_api import sync_playwright, Error
+ap = argparse.ArgumentParser(); ap.add_argument('--html', required=True); ap.add_argument('--engines', default='chromium'); ap.add_argument('--shots', default='')
+a = ap.parse_args(); path = os.path.abspath(a.html); fails = []; here = os.path.dirname(os.path.abspath(__file__))
+rd = lambda f, n: re.search(n + r' = r"""(.*?)"""', open(os.path.join(here, f), encoding='utf-8').read(), re.S).group(1)
+SETUP, DATA, HELP, LINES = rd('test_915_kpi_link.py', 'SETUP'), rd('test_949_rights.py', 'DATA'), rd('test_950_admin_view.py', 'HELP'), rd('test_952_labels.py', 'LINES')
+SWAL = open('/tmp/sweetalert2.all.min.js', encoding='utf-8').read()
+MORE = r"""() => { window.SUB = L => { const T = new Date().toISOString(); kpiP1State.subsOk = true; kpiP1State.submissions = L.map((x, i) => Object.assign({ id: 's' + i, period_key: '2569-12', version_no: 1, snapshot_json: {}, submitted_by: 'x', submitted_at: T, reviewed_at: T }, x)); };
+  window.CARD = async k => { kpiView = 'docs'; kpiGv = '_ind_docs'; kpiP1State.docSub = 'hub'; await renderKpi(); return document.querySelector(`.kp1-dcard[data-doc=${k}]`); }; window.TX = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
+  window.TOT = (el, rk, rd) => { kpiDocCloud.P.pi = { v: '1', data: { piTot: { 2570: { 12: { el, rk, rd } } } } }; }; window.INV = e => { const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 1; }; }"""
+def safe(ev):   # an older page without the new functions must give a clear FAIL, not a crash
+    def f(*x):
+        try: return ev(*x)
+        except Error as e: return 'JS ' + str(e).split('\n')[0][:120]
+    return f
+def C(n, got, exp):
+    print(f'{n} {got}')
+    if got != exp: fails.append(n); print(f'K952B_FAIL {n} expected {exp}')
+with sync_playwright() as p:
+    for eng in [e.strip() for e in a.engines.split(',') if e.strip()]:
+        br = getattr(p, eng).launch(); E = f'[{eng}] '
+        def page(w):
+            cx = br.new_context(viewport={'width': w, 'height': 844}, has_touch=True, timezone_id='Asia/Bangkok'); pg = cx.new_page(); pg.clock.install(time='2026-12-26T19:35:00+07:00'); pg.errs = []; pg.on('pageerror', lambda e: pg.errs.append(str(e)))
+            pg.route('**/*', lambda r: r.fulfill(status=200, content_type='application/javascript', headers={'access-control-allow-origin': '*'}, body=SWAL) if 'sweetalert2' in r.request.url else r.continue_() if r.request.url.startswith(('file:', 'data:', 'blob:', 'about:')) else r.abort())
+            pg.goto('file://' + path); pg.wait_for_timeout(1500); ev = pg.evaluate
+            if not ev("() => typeof kpiDocCloud !== 'undefined' && typeof kpiCanEditDoc === 'function'"): return None
+            ev(SETUP, ['head', False, {}]); ev("() => { window.__sf = Swal.fire.bind(Swal); window.__ca = null; }"); ev(DATA); ev("() => { kpiYm = { yBE: 2569, m: 12 }; }"); ev(HELP); ev(LINES); ev(MORE); ev("() => switchTab('kpi')"); pg.wait_for_timeout(300)
+            if a.shots: pg.shot = lambda n: pg.screenshot(path=os.path.join(a.shots, f'r2_{n}_{w}.png'))
+            else: pg.shot = lambda n: None
+            return pg
+        pg = page(390)
+        if not pg: print('K952B_FAIL not in this build'); fails.append('N0'); break
+        ev = safe(pg.evaluate)
+        # N1
+        C(E + 'N1 stored', ev("() => { kpiDocOwnersMap.pi = [__n[0]]; TOT(24, 21, 201); window.__nm = kpiP1Snapshot('pi').nums; return __nm; }"), [['ผู้ป่วยเสี่ยงทั้งหอ', '21'], ['วันนอนกลุ่มเสี่ยงทั้งหอ', '201'], ['แผลใหม่', '0']])
+        C(E + 'N1 equal', ev("async () => { SUB([{ perm_key: 'pi', status: 'waiting', snapshot_json: { nums: __nm } }]); return TX(await CARD('pi')).includes('เลขเปลี่ยน'); }"), False)
+        for role, tail in (('head', 'ตรวจเลขล่าสุดก่อนอนุมัติ'), ('nurse', 'แจ้งหัวหน้าก่อนอนุมัติ')):
+            C(E + f'N1 {role}', ev("async role => { AS(role, role === 'nurse' ? __n[0] : undefined); TOT(24, 14, 1201); const c = await CARD('pi'), e = [...c.querySelectorAll('.ks-n')].find(x => x.textContent.includes('เลขเปลี่ยน')); if (e) e.scrollIntoView({ block: 'center' }); return TX(e); }", role), '⚠️ เลขเปลี่ยนหลังส่งตรวจ: ผู้ป่วยเสี่ยงทั้งหอ 21 → 14 · วันนอนกลุ่มเสี่ยงทั้งหอ 201 → 1,201 · ' + tail); pg.shot('num_' + role)
+        C(E + 'N1 not shown', ev("""() => { const s = kpiP1State.submissions[0], o = []; for (const x of [{ status: 'approved' }, { status: 'rejected' }, { snapshot_json: {} }, { snapshot_json: null }]) o.push(kpiP1NumCh('pi', Object.assign({}, s, x))); return o; }"""), ['', '', '', ''])
+        C(E + 'N1 escaped', ev("() => { const s = kpiP1State.submissions[0]; return kpiP1NumCh('pi', Object.assign({}, s, { snapshot_json: { nums: [['แผลใหม่', '<img src=x>']] } })).includes('<img'); }"), False)
+        C(E + 'N1 ask', ev("async () => { AS('head'); let h = ''; const o = Swal.fire; Swal.fire = async x => { h = x.html; return { isConfirmed: false }; }; const e = document.createElement('i'); e.dataset.pk = 'pi'; await kpiP1ApproveAsk(e); Swal.fire = o; return [h.includes('เลขเปลี่ยนหลังส่งตรวจ'), h.includes('21 → 14')]; }"), [True, True])
+        C(E + 'N1 edit window', ev("async () => { AS('nurse', __n[0]); let h = ''; const o = Swal.fire; Swal.fire = async x => { h = x.html; return { isConfirmed: false }; }; await kpiPiTotEdit(); const a = h.includes('ส่งหัวหน้าตรวจแล้ว'); SUB([]); await kpiPiTotEdit(); Swal.fire = o; return [a, h.includes('ส่งหัวหน้าตรวจแล้ว')]; }"), [True, False])
+        C(E + 'N1 all documents', ev("() => { AS('head'); return KPI_P1_DOCS.filter(d => { const n = kpiP1Snapshot(d.key).nums; return !Array.isArray(n) || !n.every(x => x.length === 2 && x.every(y => typeof y === 'string')); }).map(d => d.key); }"), [])
+        # N2
+        C(E + 'N2', ev("() => { TOT(24, 21, 201); const h = kpiDzBuildSumPdfPages('pi')[0], d = document.createElement('div'); d.innerHTML = h; const R = [...d.querySelectorAll('tr')].map(TX).filter(x => x.includes('ยอดรวมหอ')); return [R.length, R[0].includes('21'), R[1].includes('201'), TX(document.body).length > 0]; }"), [2, True, True, True])
+        C(E + 'N2 summary page', ev("async () => { const b = []; await kpiPdfCanvas(1, { __probe: b }, { yBE: 2569, m: 12 }); return [b[0].includes('ยอดรวมหอเดือนนี้'), b[0].includes('<b>21 ราย</b>'), b[0].includes('<b>201 วัน</b>')]; }"), [True, True, True])
+        # N3
+        for w in (320, 390, 1366):
+            pg.set_viewport_size({'width': w, 'height': 844})
+            C(E + f'N3 {w}', ev("""async () => { AS('head'); SUB([{ perm_key: 'pi', status: 'waiting' }, { perm_key: 'sepsis', status: 'approved', data_changed_after_approve: true }, { perm_key: 'ic', status: 'sent', data_changed_after_approve: true }, { perm_key: 'dm', status: 'approved' }, { perm_key: 'pc', status: 'rejected' }, { perm_key: 'no', status: 'sent' }]); await CARD('pi');
+              const ch = k => document.querySelector(`.kp1-dcard[data-doc=${k}] .kp1-dcard-top > .kp1-chip`), A = [...document.querySelectorAll('.kp1-dcard-top > .kp1-chip')], S = new Set(A.map(e => { const r = e.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
+              return [TX(ch('sepsis')), TX(ch('ic')), ch('sepsis').classList.contains('c-warn'), TX(ch('dm')), S.size, A.every(e => LN(e) === 1), A.length >= 12, document.documentElement.scrollWidth <= innerWidth + 1]; }"""), ['⚠️ ต้องส่งใหม่', '⚠️ ต้องส่งใหม่', True, '✅ อนุมัติแล้ว', 1, True, True, True]); pg.shot(f'badge{w}')
+        pg.set_viewport_size({'width': 390, 'height': 844})
+        C(E + 'N3 note', ev("() => { const b = document.querySelector('.hubn946 [data-v=chg]'); return [TX(b.parentElement).includes('2 ชุด'), LN(b)]; }"), [True, 1])
+        # N4
+        C(E + 'N4', ev("() => [kpiMrAvg([91.67, 91.66, 91.665]), kpiMrAvg([100, 100, 75]), kpiMrAvg([91.665]), kpiMrAvg([]), (String(kpiDocMrSpec).match(/kpiMrAvg/g) || []).length, (String(kpiWardDocStats).match(/kpiMrAvg/g) || []).length]"), [91.67, 91.67, 91.67, None, 1, 1])
+        # N7
+        C(E + 'N7', ev("""() => { const d = document.createElement('div'); d.innerHTML = [{}, { L: {} }].concat(KPI_CS.map(c => ({ cs: c, csD: '2026-12-26' }))).map(kpiCsCell).join(' '); document.getElementById('kpiWrap').prepend(d); const L = [...d.children].map(e => e.getBoundingClientRect()), o = [new Set(L.map(r => Math.round(r.width))).size, new Set(L.map(r => Math.round(r.height))).size, L.length > 4]; d.remove(); return o; }"""), [1, 1, True])
+        # N10
+        C(E + 'N10', ev("async () => { AS('nurse', OT); kpiView = 'docs'; kpiP1State.docSub = 'status'; await renderKpi(); return TX(document.getElementById('kpiWrap')).includes('ยังไม่มีเอกสารที่คุณรับผิดชอบ'); }"), True)
+        # N6
+        C(E + 'N6', ev("""async () => { const o = []; kpiDaily = new Map(); kpiDaily.set('2', [{ rid: '2', d: '2026-12-26', at: '2026-12-26T03:00:00Z', nurse_id: __n[0], dz: {} }]); for (const id of [OT, __n[0]]) { AS('nurse', id); kpiDyR = '2'; kpiDyD = '2026-12-26'; kpiDyTab = ''; kpiView = 'daily'; await renderKpi(); const c = document.querySelector('.dy-st .kpi-chip'); o.push([TX(c), document.getElementById('dyT').disabled, document.getElementById('dyD').disabled]); } return o; }"""), [['✓ มีบันทึกแล้ว · ดูอย่างเดียว', True, False], ['✓ มีบันทึกแล้ว · แก้ไขได้', False, False]])
+        C(E + 'N6 line up', ev("() => { const a = document.getElementById('dyD').getBoundingClientRect(), b = document.getElementById('dyT').getBoundingClientRect(); return Math.abs(a.top - b.top) <= 1; }"), True); pg.shot('daily')
+        # N5 N8 N11 real windows
+        ev("() => { Swal.fire = __sf; AS('nurse', __n[0]); kpiView = 'my'; return renderKpi(); }")
+        C(E + 'N5', ev("""async () => { const b = document.createElement('button'), o = []; b.dataset.k = 'add'; document.getElementById('kpiWrap').appendChild(b); b.click(); b.remove(); await W(900); const e = document.getElementById('kfErr'), Z = (id, v) => { const x = document.getElementById(id); x.value = v; x.dispatchEvent(new Event(x.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
+            Swal.clickConfirm(); await W(400); o.push([TX(e), INV(e), document.activeElement.id, INV(document.activeElement)]); Z('kfAn', 'AN9'); Z('kfDzS', 'pi:1'); Swal.clickConfirm(); await W(400); o.push([TX(e).includes('BI หรือ Braden'), INV(e), document.activeElement.id, INV(document.activeElement)]); return o; }"""), [['กรุณากรอก AN', True, 'kfAn', True], [True, True, 'kfBr', True]]); pg.shot('warn')
+        ev("async () => { Swal.close(); await W(500); }")
+        C(E + 'N8', ev("""async () => { AS('head'); const x = kpiTransferCase(kpiRows[0]); await W(600); const t = document.getElementById('kfXferTo'), q = document.getElementById('kfXferToPerm'), r = [t.value, q.value, [...t.options].some(o => o.value === kpiRows[0].nurse_id), t.options.length > 2]; Swal.clickConfirm(); await W(300); r.push(Swal.isVisible(), !!TX(document.querySelector('.swal2-validation-message'))); return r; }"""), ['', '', False, True, True, True]); pg.shot('transfer')
+        ev("async () => { Swal.close(); await W(500); }")
+        for w in (320, 390):
+            pg.set_viewport_size({'width': w, 'height': 844})
+            C(E + f'N11 {w}', ev("""async () => { AS('nurse', __n[0]); kpiDocOwnersMap._stemi = [__n[0]]; SUB([]); kpiP1EnsureDriveEmail = async () => true; const e = document.createElement('i'); e.dataset.pk = '_stemi'; const x = kpiP1HandleAction('p1-submit', e); await W(700); const B = [...Swal.getActions().querySelectorAll('button')].filter(b => b.getClientRects().length), r = [TX(Swal.getConfirmButton()).includes('ไปดูรายการที่ค้าง'), B.length, B.every(b => LN(b) === 1 && b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth)]; return r; }"""), [True, 3, True]); pg.shot('ask')
+            ev("async () => { Swal.close(); await W(500); }")
+            C(E + f'N9 {w}', ev("""() => { const d = document.createElement('div'), N = state.nurses.filter(x => !isHeadRole(x)), D = '2026-12-24'; d.innerHTML = swFormTable({ kind: 'swap', req_nid: N[0].id, rcv_nid: N[1].id, req_name: 'สมหญิงนามสกุลยาวมาก', req_pos: 'พยาบาลวิชาชีพ', rcv_name: 'สมชาย ใจดี', rcv_pos: 'พยาบาล', req_date: D, rcv_date: D, req_shift: 'ช', rcv_shift: 'บ', status: 'pending' }); d.style.cssText = 'padding:0 18px'; document.body.appendChild(d); const t = d.querySelector('table'), T = [...t.querySelectorAll('td:nth-child(4),td:nth-child(6)')].filter(x => x.textContent.trim()), r = [T.length > 0, T.every(x => LN(x) === 1), t.getBoundingClientRect().right <= innerWidth]; d.remove(); return r; }"""), [True, True, True])
+        # N12
+        C(E + 'N12', ev("() => [/kpiRtRender\\(\\)/.test(String(kpiLockRun)), /kpiFsKick\\(\\)/.test(String(kpiP1HandleAction).split(\"k === 'p1-approve'\")[1].slice(0, 260))]"), [True, True])
+        C(E + 'errors', pg.errs, []); br.close()
+print('FAILS', fails) if fails else print('ALL KPI-952B CASES PASSED')
+raise SystemExit(1 if fails else 0)
