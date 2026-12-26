@@ -81,12 +81,12 @@
   },
   {
     "fn": "kpiDocFilePillHTML",
-    "expr": "mk('prev', KPI_DOC_ICONS.eye, `ดูตัวอย่าง ${cfg.name}`, cfg.kPrev, cfg.extra)",
+    "expr": "mk('prev', KPI_DOC_ICONS.eye, `ดูตัวอย่าง (PDF): ${kpiNoExt(cfg.name)}`, cfg.kPrev, cfg.extra)",
     "reason": "A1 mk() L18458: title=\"${mEsc(ttl)}\" aria-label=\"${mEsc(ttl)}\""
   },
   {
     "fn": "kpiDocFilePillHTML",
-    "expr": "mk('pdf', KPI_DOC_ICONS.pdf, `PDF / พิมพ์: ${cfg.name}`, cfg.kPdf, cfg.extra)",
+    "expr": "mk('pdf', KPI_DOC_ICONS.pdf, `PDF / พิมพ์: ${kpiNoExt(cfg.name)}`, cfg.kPdf, cfg.extra)",
     "reason": "A1 mk() L18458: title=\"${mEsc(ttl)}\" aria-label=\"${mEsc(ttl)}\""
   },
   {
