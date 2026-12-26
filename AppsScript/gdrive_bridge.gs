@@ -1,6 +1,6 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * Google Apps Script Bridge v2.8 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
+ * Google Apps Script Bridge v2.9 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
  * รองรับครบ 4 คำสั่ง: เก็บ (upload) · ดึง (list/download) · แก้ไข (update) · ลบ (delete)
  * สำหรับทุกไฟล์ในระบบ: ตารางเวร · ตารางโอที · แลกเวร · Request Day · KPI · เวชระเบียน/IC
  * ═══════════════════════════════════════════════════════════════════════════
@@ -14,13 +14,14 @@
  *    - ORG_OWNER_ID         = (แนะนำ) UUID เจ้าขององค์กรใน Supabase สำหรับซิงก์ ward_files และสิทธิ์ KPI (ไม่อ่านจากเว็บ)
  *    - IC_SHEET_ID          = (สำหรับซิงก์ IC) รหัสไฟล์ Google Sheets ส่วนกลาง (ไม่อ่านจากเว็บ)
  *    - WARD_NAME            = (สำหรับซิงก์ IC) ชื่อหอผู้ป่วย/แผนกสำหรับจับแถวในชีต IC (ไม่อ่านจากเว็บ)
- *    - KPI_EDITORS          = (ไม่บังคับ) รายชื่ออีเมลผู้รับผิดชอบไฟล์ KPI/เวชระเบียน_IC คั่นด้วย , (สิทธิ์ Editor แบบ Private)
+ *    - KPI_EDITORS          = (ไม่บังคับ) อีเมลแอดมินหอ คั่นด้วย , (เปิดดูไฟล์ KPI/เวชระเบียน_IC ได้ แก้ไฟล์ไม่ได้ · ผู้แก้มาจากหน้า ผู้รับผิดชอบ บนเว็บ)
  *    - SUPABASE_URL         = (แนะนำ) URL โปรเจกต์ Supabase เช่น https://xxxx.supabase.co
  *    - SUPABASE_SERVICE_KEY = (แนะนำ) Service Role Key ของ Supabase (เก็บเฉพาะที่นี่ ห้ามวางในหน้าเว็บ)
  * 4. (แนะนำ) กด Services (+) ด้านซ้าย → เพิ่ม "Drive API" (v3) เพื่อล็อกห้ามผู้ดูดาวน์โหลด/คัดลอก
  * 5. กด Deploy → New deployment (หรือ Manage deployments → Edit → New version) → Web app
  *    - Execute as: Me · Who has access: Anyone
  * 6. นำ Web app URL (https://script.google.com/macros/s/.../exec) ไปวางในหน้า "ข้อมูลหน่วยงาน"
+ * หมายเหตุ v2.9: แอดมินหอ (KPI_EDITORS) เปิดดูไฟล์ใน FILE KPI ได้ แต่แก้ไฟล์ไม่ได้ ผู้แก้คือหัวหน้าหอและพยาบาลผู้รับผิดชอบ (แอดมินที่เป็นผู้รับผิดชอบเอกสารนั้นเองยังแก้ได้) · ไฟล์เดิมที่แอดมินเป็น Editor ลดเป็น Viewer เมื่ออัปหรือซิงก์สิทธิ์ · kpi_share_sync บอกจำนวนอีเมลและไฟล์ที่แชร์ไม่สำเร็จ · อ่านรายชื่อผู้รับผิดชอบไม่ได้ = ไม่ถอดสิทธิ์ใคร
  * หมายเหตุ v2.8: ใน "FILE KPI <ปีงบ>" มีโฟลเดอร์ย่อย 12 เดือน เช่น "มกราคม 70" · ไฟล์ประจำเดือนเข้าโฟลเดอร์ของเดือนนั้นเอง (ดูจากชื่อไฟล์) · ไฟล์ไตรมาสอยู่ในเดือนสุดท้ายของไตรมาส · ไฟล์ของ 3 เอกสารที่ส่งส่วนกลางอยู่ใน "เอกสารส่วนกลาง" · ไฟล์ที่รวมทั้งปีอยู่ด้านนอก · ลิงก์เดิมใช้ได้เหมือนเดิม
  * หมายเหตุ v2.6: ไฟล์ในโฟลเดอร์ "FILE KPI <ปีงบ>" เขียนทับที่เดิม (ลิงก์และประวัติเวอร์ชันเดิม · ต้องเปิด Drive API ตามข้อ 4) · ถ้ามีคนแก้ไฟล์บน Drive เอง ระบบเก็บสำเนา "(แก้มือ …)" ก่อนเขียนทับ
  * หมายเหตุ v2.5 (R-09): คำสั่ง list กระทบยอดกับ Supabase อัตโนมัติ (อ่าน Drive อย่างเดียว · ปิดแถวที่ลบ/ถังขยะ/นอกโฟลเดอร์ด้วย soft-delete · คืน reconciled และ outOfScopeFiles เฉพาะชื่อ)
@@ -71,7 +72,7 @@ function doPost(e) {
       var icSheetIdPing = String(props.getProperty('IC_SHEET_ID') || '').trim();
       return jsonOut({
         ok: true,
-        version: '2.8',
+        version: '2.9',
         email: allowedEmail,
         rootFolder: rootOk ? rootName : '(ยังไม่ได้ตั้งค่า ROOT_FOLDER_ID)',
         supabaseLinked: !!sbCfg,
@@ -127,7 +128,7 @@ function doPost(e) {
       file = targetFolder.createFile(blob);
 
       // ตัดสินสิทธิ์บนฝั่ง Apps Script เท่านั้น (ไม่รับ openAccess หรือรายชื่ออีเมลจากฝั่งเว็บ)
-      // ทุกไฟล์เป็น PRIVATE เสมอ — หมวด KPI / เวชระเบียน_IC แชร์ให้ KPI_EDITORS ∪ อีเมลจาก Supabase RPC ตาม permKey
+      // ทุกไฟล์เป็น PRIVATE เสมอ — หมวด KPI / เวชระเบียน_IC ผู้แก้ = อีเมลจาก Supabase RPC ตาม permKey · KPI_EDITORS (แอดมินหอ) = ผู้ดู
       var isKpiCat = (safeCat === 'KPI' || safeCat === 'เวชระเบียน_IC');
       var safePermKey = cleanPermKey(body.permKey);
       var propEditors = isKpiCat ? parseEditorEmails(props.getProperty('KPI_EDITORS'), allowedEmail) : [];
@@ -138,8 +139,9 @@ function doPost(e) {
         rpcEmails = rpcRes.emails || [];
         if (rpcRes.warning) shareWarn = rpcRes.warning;
       }
-      var kpiEditors = isKpiCat ? mergeEditorEmails(propEditors, rpcEmails, allowedEmail) : [];
+      var kpiEditors = isKpiCat ? mergeEditorEmails([], rpcEmails, allowedEmail) : [];
       applyDlp(file, wardName, body.by, body.note, isKpiCat, kpiEditors);
+      if (isKpiCat) giveView(file, exceptEmails(propEditors, kpiEditors), !shareWarn);
       if (isKpiCat && safePermKey) {
         setFilePermKeyProp(file, safePermKey);
       }
@@ -171,12 +173,12 @@ function doPost(e) {
       var items = [], months = null;
       if (isKpiFolder(filterCat)) {   // v2.7: ครบ 12 โฟลเดอร์เสมอ และเก็บไฟล์ที่ยังอยู่ด้านนอกเข้าเดือน (จำกัดเวลา รอบถัดไปทำต่อ)
         var lk = LockService.getScriptLock();
-        if (lk.tryLock(3000)) { try { months = kpiMonthTidy(ensureSubFolder(parentFolder, filterCat), filterCat, 6000); } catch (mErr) {} finally { lk.releaseLock(); } }
+        if (lk.tryLock(3000)) { try { var kd = ensureSubFolder(parentFolder, filterCat); months = kpiMonthTidy(kd, filterCat, 6000); kpiAdminFiles(kd, parseEditorEmails(props.getProperty('KPI_EDITORS'), allowedEmail)); } catch (mErr) {} finally { lk.releaseLock(); } }
       }
       collectFolderFiles(parentFolder, filterCat, '', items, limit, wardName);
       items.sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); });
       var sbSynced2 = sbUpsertFiles(sbCfg, orgOwnerId, items);
-      var listOut = { ok: true, version: '2.8', files: items, count: items.length, supabaseSynced: sbSynced2 };
+      var listOut = { ok: true, version: '2.9', files: items, count: items.length, supabaseSynced: sbSynced2 };
       if (months) listOut.months = months;
       if (!orgOwnerId) {
         listOut.warning = 'org_not_configured';
@@ -361,22 +363,24 @@ function uploadKpiFile(root, props, sb, orgOwnerId, ownerEmail, wardName, body, 
     var sub = kpiMonthDir(cat, name), dir = sub ? ensureSubFolder(top, sub) : top, fName = sub ? cat + '/' + sub : cat;   // v2.7
     old = firstLive(dir, name);
     if (!old && sub && (old = firstLive(top, name))) { try { old.moveTo(dir); } catch (mvErr) {} }   // ไฟล์เดิมที่ยังอยู่ด้านนอก
-    var file = null, kept = '', inPlace = false, oldId = '';
+    var file = null, cp = null, kept = '', inPlace = false, oldId = '';
     if (old) {
       oldId = old.getId();
       var tag = /\[md5:([0-9a-f]{32})\]/.exec(String(old.getDescription() || ''));
       if (!tag || md5Hex(old.getBlob().getBytes()) !== tag[1]) {   // ไม่ตรงกับที่ระบบเขียนไว้ = มีคนแก้บน Drive
         kept = name.replace(/(\.[A-Za-z0-9]+)?$/, ' (แก้มือ ' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd HH.mm') + ')$1');
-        old.makeCopy(kept, dir);
+        cp = old.makeCopy(kept, dir);
       }
       if (driveApiOn()) { Drive.Files.update({}, oldId, blob); file = old; inPlace = true; }
     }
     if (!file) file = dir.createFile(blob);   // สร้างไฟล์ใหม่สำเร็จก่อน จึงย้ายไฟล์เดิมลงถังขยะ
     if (old && !inPlace) old.setTrashed(true);
     var pk = cleanPermKey(body.permKey), rpc = pk ? sbFetchKpiEditorEmails(sb, orgOwnerId, pk) : { emails: [], warning: null };
-    applyDlp(file, wardName, body.by, body.note, true, pk ? mergeEditorEmails(parseEditorEmails(props.getProperty('KPI_EDITORS'), ownerEmail), rpc.emails || [], ownerEmail) : []);
+    var own = mergeEditorEmails([], rpc.emails || [], ownerEmail), adm = exceptEmails(parseEditorEmails(props.getProperty('KPI_EDITORS'), ownerEmail), own);
+    applyDlp(file, wardName, body.by, body.note, true, own);
     file.setDescription(buildDesc(wardName, body.by, body.note) + ' [md5:' + md5Hex(bytes) + ']');
     if (pk) setFilePermKeyProp(file, pk);
+    if (pk || isKpiAdminFile(name)) { giveView(file, adm, !rpc.warning); if (cp) giveView(cp, adm, !rpc.warning); }
     var rec = buildFileRecord(file, cat, '', fName, body, pk, wardName);
     rec.size_bytes = bytes.length;
     var synced = sbUpsertFiles(sb, orgOwnerId, [rec]);
@@ -742,6 +746,59 @@ function mergeEditorEmails(listA, listB, ownerEmail) {
   }
   return out;
 }
+var KPI_ADMIN_FILE = /^(?:ข้อมูลรวม_.*_ปีงบ\d{4}\.xlsx|Service_Profile_.*_ปีงบ\d{4}\.pdf|พึงพอใจผู้ใช้บริการ.*ปีงบ ?\d{4}(?:\.xlsx)?)$/;   // v2.9: ไฟล์รวมของปีงบ (ไม่มี permKey) · สถิติรายบุคคลไม่อยู่ในรายการนี้
+function isKpiAdminFile(name) { var n = String(name || ''); return KPI_ADMIN_FILE.test(n.normalize ? n.normalize('NFC') : n); }
+function emailMap(users) {
+  var m = {};
+  for (var i = 0; i < users.length; i++) { var e = String(users[i].getEmail() || '').trim().toLowerCase(); if (e) m[e] = true; }
+  return m;
+}
+/* v2.9: แอดมินหอเปิดดูได้ ไม่ใช่ผู้แก้ไข */
+function rolesNow(file) {   // { อีเมล: { role, id } } · อ่านไม่ได้ = null
+  try {
+    if (typeof Drive !== 'undefined' && Drive.Permissions && typeof Drive.Permissions.list === 'function') {
+      var L = Drive.Permissions.list(file.getId(), { fields: 'permissions(id,emailAddress,role,type)' }).permissions, m = {};
+      for (var i = 0; i < L.length; i++) { var e = String(L[i].emailAddress || '').trim().toLowerCase(); if (e && L[i].type === 'user') m[e] = { role: L[i].role, id: L[i].id }; }
+      return m;
+    }
+  } catch (e0) {}
+  try {
+    var r = {}, ed = emailMap(file.getEditors()), vw = emailMap(file.getViewers());
+    Object.keys(vw).forEach(function (k) { r[k] = { role: 'reader' }; }); Object.keys(ed).forEach(function (k) { r[k] = { role: 'writer' }; });
+    return r;
+  } catch (e1) { return null; }
+}
+function addViewerQuiet(file, email) {
+  try {
+    if (typeof Drive !== 'undefined' && Drive.Permissions && typeof Drive.Permissions.create === 'function') {
+      Drive.Permissions.create({ type: 'user', role: 'reader', emailAddress: email }, file.getId(), { sendNotificationEmail: false }); return true;
+    }
+  } catch (e1) {}
+  try { file.addViewer(email); return true; } catch (e2) { return false; }
+}
+function lowerToViewer(file, email, permId) {   // ลดไม่สำเร็จ = สิทธิ์เดิมยังอยู่ ไม่มีใครหลุดจากไฟล์
+  if (permId && typeof Drive !== 'undefined' && Drive.Permissions && typeof Drive.Permissions.update === 'function') {
+    try { var r = Drive.Permissions.update({ role: 'reader' }, file.getId(), permId); return !(r && r.role && r.role !== 'reader'); } catch (e0) { return false; }
+  }
+  try { file.removeEditor(email); } catch (e1) { return false; }
+  if (!addViewerQuiet(file, email)) { addEditorQuiet(file, email); return false; }
+  try { return !emailMap(file.getEditors())[email]; } catch (e2) { return false; }
+}
+function giveView(file, emails, lower) {   // lower=false: ไม่รู้ว่าใครเป็นผู้รับผิดชอบ จึงไม่ลดสิทธิ์ใคร
+  var out = { added: 0, lowered: 0, failed: [] }; if (!emails.length) return out;
+  var cur = rolesNow(file); if (!cur) { out.failed = emails.slice(); return out; }
+  for (var i = 0; i < emails.length; i++) {
+    var em = emails[i], c = cur[em];
+    if (!c) { if (addViewerQuiet(file, em)) out.added++; else out.failed.push(em); }
+    else if (c.role === 'writer' && lower) { if (lowerToViewer(file, em, c.id)) out.lowered++; else out.failed.push(em); }
+  }
+  return out;
+}
+function exceptEmails(list, not) { return list.filter(function (e) { return not.indexOf(e) < 0; }); }
+function kpiAdminFiles(dir, emails) {   // ไฟล์รวมที่คนวางเองหรือคัดลอกจากปีก่อน (เช่น ชีตพึงพอใจ) แอดมินหอก็เปิดดูได้เมื่อซิงก์
+  var D = [dir], cd = dir.getFoldersByName(KPI_CEN_DIR); while (cd.hasNext()) { var c = cd.next(); if (!c.isTrashed()) D.push(c); }
+  for (var k = 0; k < D.length; k++) for (var it = D[k].getFiles(); it.hasNext();) { var f = it.next(); if (isKpiAdminFile(f.getName()) && !f.isTrashed()) giveView(f, emails, true); }
+}
 function addEditorQuiet(file, email) {
   try {
     if (typeof Drive !== 'undefined' && Drive.Permissions && typeof Drive.Permissions.create === 'function') {
@@ -814,7 +871,8 @@ function sbFetchKpiEditorEmails(sb, orgOwnerId, permKey) {
     }
     var arr = JSON.parse(res.getContentText() || '[]');
     var out = [];
-    if (Array.isArray(arr)) {
+    if (!Array.isArray(arr)) return { emails: [], warning: 'sb_rpc_failed' };   // v2.9: อ่านรายชื่อไม่ได้ = ห้ามถอดใคร
+    {
       for (var i = 0; i < arr.length; i++) {
         var em = typeof arr[i] === 'string' ? arr[i] : (arr[i] && arr[i].email);
         if (em) out.push(String(em).trim().toLowerCase());
@@ -894,7 +952,7 @@ function handleKpiShareSync(parentFolder, props, sbCfg, orgOwnerId, allowedEmail
   var propEditors = parseEditorEmails(props.getProperty('KPI_EDITORS'), normAllowed);
   var rpcRes = sbFetchKpiEditorEmails(sbCfg, orgOwnerId, permKey);
   var skipRemove = !!rpcRes.warning;
-  var desired = mergeEditorEmails(propEditors, rpcRes.emails || [], normAllowed);
+  var desired = mergeEditorEmails([], rpcRes.emails || [], normAllowed), viewers = exceptEmails(propEditors, desired), lowered = 0;   // v2.9
   var desiredMap = {};
   for (var di = 0; di < desired.length; di++) desiredMap[desired[di]] = true;
 
@@ -920,7 +978,7 @@ function handleKpiShareSync(parentFolder, props, sbCfg, orgOwnerId, allowedEmail
     collectDriveFilesByPermKey(parentFolder, permKey, seenIds, targetFiles, MAX_FILES);
   }
 
-  var added = 0, removed = 0;
+  var added = 0, removed = 0, failMap = {}, failedFiles = 0;
   for (var fi = 0; fi < targetFiles.length; fi++) {
     var tf = targetFiles[fi];
     try {
@@ -942,11 +1000,16 @@ function handleKpiShareSync(parentFolder, props, sbCfg, orgOwnerId, allowedEmail
       }
     } catch (edErr) {}
 
+    var bad = false;
     for (var ai = 0; ai < desired.length; ai++) {
       var addEm = desired[ai];
       if (addEm === ownerEmail || curMap[addEm]) continue;
       if (addEditorQuiet(tf, addEm)) added++;
+      else { failMap[addEm] = true; bad = true; }
     }
+    var gv = giveView(tf, exceptEmails(viewers, [ownerEmail]), !skipRemove); added += gv.added; lowered += gv.lowered;
+    for (var gi = 0; gi < gv.failed.length; gi++) { failMap[gv.failed[gi]] = true; bad = true; }
+    if (bad) failedFiles++;
     if (!skipRemove) {
       var curKeys = Object.keys(curMap);
       for (var ri = 0; ri < curKeys.length; ri++) {
@@ -960,7 +1023,7 @@ function handleKpiShareSync(parentFolder, props, sbCfg, orgOwnerId, allowedEmail
     }
   }
 
-  var out = { ok: true, permKey: permKey, files: targetFiles.length, added: added, removed: removed, skippedRemove: skipRemove };
+  var out = { ok: true, permKey: permKey, files: targetFiles.length, added: added, removed: removed, skippedRemove: skipRemove, failed: Object.keys(failMap).length, failedFiles: failedFiles, lowered: lowered };
   if (rpcRes.warning) out.warning = rpcRes.warning;
   return out;
 }
