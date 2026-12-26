@@ -25,7 +25,7 @@ DATA = r"""() => { const n = __n, mk = (id, ad, dc, dz, x) => Object.assign({ id
     mk('3', '2027-02-05', null, [], { new_status: 'เกิด', new_date: '2027-02-08', new_stage: '2' }), mk('4', '2027-01-10', '2027-01-15', [], { discharge_logged_at: '2027-02-01T03:00:00Z', nurse_id: n[1] }),
     mk('5', '2027-01-20', '2027-01-25', [], { discharge_logged_at: '2027-01-26T03:00:00Z', nurse_id: n[1] }) ];
   kpiDaily.clear(); [['1', '2027-02-03'], ['2', '2027-02-06'], ['4', '2027-01-12']].forEach(([r, d], i) => kpiDailyPut({ id: 'd' + i, record_id: r, d })); }"""
-TXT = "() => document.getElementById('kpiWrap').innerText"
+TXT = "() => document.getElementById('kpiWrap').innerText.replace(/\\u00a0/g, ' ')"   # .952: number and unit stay on one line (no-break space), the words are the same
 def shot(pg, nm):
     if a.shots: pg.locator('#kpiWrap').screenshot(path=f'{a.shots}/{nm}.png')
 with sync_playwright() as p:
