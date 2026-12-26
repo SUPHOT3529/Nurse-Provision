@@ -2,6 +2,7 @@
 # .952 what the four roles reported · Reviewer fixture (fake people)
 # N1 numbers changed while a document waits for review: nurse and head see old → new, also in the approve question; nothing shown when equal, for an old copy without numbers, or when not waiting   N2 HAPI ward totals are on the first page of the file, same as on the card   N3 approved but changed = amber label, all labels one size
 # N4 the medical-record average is one number everywhere   N5 the add-patient warning is in view and goes to the empty field   N6 a case of another nurse says view only   N7 the level labels are one size   N8 transfer starts with no nurse chosen   N9 dates in the swap form stay on one line   N10 a nurse without documents sees why the list is empty   N11 the long button is one line on a phone   N12 the card redraws after the file is stored
+# N13 a change of only the eligible total, or of a number that is only inside the form, is shown too   N14 buttons in the document window keep their text inside   N15 swap summary, warning and form say only what this swap does   N16 labels on the status page are one size, the approved counter leaves out changed ones   N17 sign-out time is Thai time, grey buttons are readable, no dead column button on a phone
 # Pass = "ALL KPI-952B CASES PASSED"
 import argparse, os, re
 from playwright.sync_api import sync_playwright, Error
@@ -37,7 +38,7 @@ with sync_playwright() as p:
         if not pg: print('K952B_FAIL not in this build'); fails.append('N0'); break
         ev = safe(pg.evaluate)
         # N1
-        C(E + 'N1 stored', ev("() => { kpiDocOwnersMap.pi = [__n[0]]; TOT(24, 21, 201); window.__nm = kpiP1Snapshot('pi').nums; return __nm; }"), [['ผู้ป่วยเสี่ยงทั้งหอ', '21'], ['วันนอนกลุ่มเสี่ยงทั้งหอ', '201'], ['แผลใหม่', '0']])
+        C(E + 'N1 stored', ev("() => { kpiDocOwnersMap.pi = [__n[0]]; TOT(24, 21, 201); window.__nm = kpiP1Snapshot('pi').nums; return __nm; }"), [['ผู้ป่วยเข้าเกณฑ์ทั้งหอ', '24'], ['ผู้ป่วยเสี่ยงทั้งหอ', '21'], ['วันนอนกลุ่มเสี่ยงทั้งหอ', '201'], ['แผลใหม่', '0']])
         C(E + 'N1 equal', ev("async () => { SUB([{ perm_key: 'pi', status: 'waiting', snapshot_json: { nums: __nm } }]); return TX(await CARD('pi')).includes('เลขเปลี่ยน'); }"), False)
         for role, tail in (('head', 'ตรวจเลขล่าสุดก่อนอนุมัติ'), ('nurse', 'แจ้งหัวหน้าก่อนอนุมัติ')):
             C(E + f'N1 {role}', ev("async role => { AS(role, role === 'nurse' ? __n[0] : undefined); TOT(24, 14, 1201); const c = await CARD('pi'), e = [...c.querySelectorAll('.ks-n')].find(x => x.textContent.includes('เลขเปลี่ยน')); if (e) e.scrollIntoView({ block: 'center' }); return TX(e); }", role), '⚠️ เลขเปลี่ยนหลังส่งตรวจ: ผู้ป่วยเสี่ยงทั้งหอ 21 → 14 · วันนอนกลุ่มเสี่ยงทั้งหอ 201 → 1,201 · ' + tail); pg.shot('num_' + role)
@@ -80,6 +81,35 @@ with sync_playwright() as p:
             C(E + f'N9 {w}', ev("""() => { const d = document.createElement('div'), N = state.nurses.filter(x => !isHeadRole(x)), D = '2026-12-24'; d.innerHTML = swFormTable({ kind: 'swap', req_nid: N[0].id, rcv_nid: N[1].id, req_name: 'สมหญิงนามสกุลยาวมาก', req_pos: 'พยาบาลวิชาชีพ', rcv_name: 'สมชาย ใจดี', rcv_pos: 'พยาบาล', req_date: D, rcv_date: D, req_shift: 'ช', rcv_shift: 'บ', status: 'pending' }); d.style.cssText = 'padding:0 18px'; document.body.appendChild(d); const t = d.querySelector('table'), T = [...t.querySelectorAll('td:nth-child(4),td:nth-child(6)')].filter(x => x.textContent.trim()), r = [T.length > 0, T.every(x => LN(x) === 1), t.getBoundingClientRect().right <= innerWidth]; d.remove(); return r; }"""), [True, True, True])
         # N12
         C(E + 'N12', ev("() => [/kpiRtRender\\(\\)/.test(String(kpiLockRun)), /kpiFsKick\\(\\)/.test(String(kpiP1HandleAction).split(\"k === 'p1-approve'\")[1].split(\"k === 'p1-reject'\")[0])]"), [True, True])
+        # N13
+        C(E + 'N13 eligible', ev("() => { AS('nurse', __n[0]); TOT(24, 21, 201); const n = kpiP1Snapshot('pi'), s = { perm_key: 'pi', period_key: '2569-12', status: 'waiting', snapshot_json: n }, a = kpiP1NumCh('pi', s); TOT(30, 21, 201); return [a, kpiP1NumCh('pi', s).replace(/<[^>]*>/g, '')]; }"), ['', 'ผู้ป่วยเข้าเกณฑ์ทั้งหอ 24 → 30'])
+        C(E + 'N13 form cells', ev("""() => { AS('head'); const o = []; for (const [k, f] of [['stat', (s, v) => { s.stat = { 2570: { months: { 12: { zz: v } } } }; }], ['risk', (s, v) => { s.risk = { 2570: { matrix: { 12: { zz: v, by: 'ชื่อคน' } } } }; }]]) { const st = kpiDocStore(), g = kpiDocStore; window.kpiDocStore = () => st; try { f(st, 3); const n = kpiP1Cells(k, '2569-12'), s = { perm_key: k, period_key: '2569-12', status: 'waiting', snapshot_json: { nums: kpiP1Nums(k, '2569-12'), cells: n } }, a = kpiP1NumCh(k, s); f(st, 5); o.push([k, n.zz, a, kpiP1NumCh(k, s).replace(/<[^>]*>/g, '')]); f(st, 3); } finally { window.kpiDocStore = g; } } return o; }"""), [['stat', '3', '', 'ตัวเลขในแบบฟอร์ม 1 ช่อง'], ['risk', '3', '', 'ตัวเลขในแบบฟอร์ม 1 ช่อง']])
+        C(E + 'N13 no text kept', ev("() => KPI_P1_DOCS.map(d => kpiP1Cells(d.key, '2569-12')).filter(Boolean).every(o => Object.values(o).every(v => /^\\d+(\\.\\d+)?$/.test(v)))"), True)
+        # N14
+        for w in (320, 390):
+            pg.set_viewport_size({'width': w, 'height': 844})
+            for g in ('pi', '_stroke', '_stemi'):
+                for r in ('head', 'nurse'):
+                    C(E + f'N14 {g} {r} {w}', ev("""async ([g, r]) => { Swal.fire = __sf; for (const d of KPI_P1_DOCS) if (d.gv === g) kpiDocOwnersMap[d.key] = [__n[0]]; AS(r, r === 'nurse' ? __n[0] : undefined); kpiOpenDzDoc(g); await W(500); const B = [...document.querySelectorAll('.kdoc-acts .kpi-b')].filter(b => b.getClientRects().length), P = document.querySelector('.kdoc-acts').getBoundingClientRect(); return [B.length > 1, B.filter(b => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 || LN(b) > 2 || b.getBoundingClientRect().right > P.right + 1).map(TX)]; }""", [g, r]), [True, []]); pg.shot(f'doc{g}_{r}')
+                    ev("async () => { Swal.close(); await W(400); }")
+        pg.set_viewport_size({'width': 390, 'height': 844})
+        # N15
+        C(E + 'N15', ev("""() => { const N = state.nurses.filter(x => x.active && !isHeadRole(x) && grpKey(x) === 'jad').slice(0, 2), [A, B] = N, Y = 2570, M = 1, o = []; AS('nurse', A.id);
+          const K0 = state.schedule, Z = m => { state.schedule = {}; for (const [n, d, c] of m) state.schedule[kFor(Y, M, n.id, d)] = c; };
+          const S = (d, x) => { swPartnerView = { yBE: Y, m: M, d, rcv: B.id, x, mt: 1 }; const e = document.createElement('div'); e.innerHTML = swPartnerHTML(); return [[...e.querySelectorAll('.swx-sl')].map(q => TX(q).replace(/^.*?· /, '')), !!e.querySelector('.sw-warnbox')]; };
+          Z([[A, 20, 'ช'], [B, 20, 'บ']]); o.push(S(20, 20).slice(0, 1)[0].map(t => t.includes('→')));
+          Z([[A, 20, 'ช'], [B, 20, 'บ'], [B, 19, 'ด']]); { const k = swOkModes(Y, M, A.id, B.id, 20, 20), r = S(20, 20); o.push([k.some(q => q.sA), r[0][0].includes('คงเดิม'), r[0][1].includes('→')]); }
+          state.schedule = K0; swPartnerView = null; return o; }"""), [[True, True], [False, True, True]])
+        C(E + 'N15 warning', ev("""() => { const N = state.nurses.filter(x => x.active && !isHeadRole(x) && grpKey(x) === 'jad').slice(0, 2), [A, B] = N, k = [swOkModes, swWarns]; let r; try { window.swOkModes = () => [{ sA: 'ช', sB: '' }, { sA: '', sB: 'บ' }]; window.swWarns = (y, m, a, b, d, x, o) => o === 'ช>' ? ['w1'] : []; r = [swWarnsPick(2570, 1, A.id, B.id, 1, 2)]; window.swWarns = () => ['w1']; r.push(swWarnsPick(2570, 1, A.id, B.id, 1, 2)); } finally { [window.swOkModes, window.swWarns] = k; } return r; }"""), [[], ['w1']])
+        C(E + 'N15 form', ev("""() => { const F = (p) => { const d = document.createElement('div'); d.innerHTML = swFormTable(Object.assign({ kind: 'swap', req_nid: 'a', rcv_nid: 'b', req_name: 'ก', rcv_name: 'ข', req_date: '2026-12-31', rcv_date: '2026-12-28', status: 'wait_rcv' }, p)); return [...d.querySelectorAll('tbody tr')].map(t => [...t.querySelectorAll('td')].slice(1).map(TX)); }; return [F({ req_from: '', req_to: 'ด', rcv_from: 'ด', rcv_to: '' }), F({ req_from: 'ช', req_to: 'ด', rcv_from: 'ด', rcv_to: 'ช' })]; }"""), [[['-', '', 'ดึก', '28/12/69'], ['ดึก', '28/12/69', '', '']], [['เช้า', '31/12/69', 'ดึก', '28/12/69'], ['ดึก', '28/12/69', 'เช้า', '31/12/69']]])
+        # N16
+        for w in (320, 390, 1366):
+            pg.set_viewport_size({'width': w, 'height': 844})
+            C(E + f'N16 {w}', ev("""async () => { AS('head'); SUB([{ perm_key: 'pi', status: 'waiting' }, { perm_key: 'sepsis', status: 'approved', data_changed_after_approve: true }, { perm_key: 'dm', status: 'approved' }, { perm_key: 'pc', status: 'rejected' }, { perm_key: 'no', status: 'sent' }]); kpiView = 'docs'; kpiGv = '_ind_docs'; kpiP1State.docSub = 'status'; await renderKpi(); const A = [...document.querySelectorAll('.kp1-rcard .kp1-stb')], S = new Set(A.map(e => { const r = e.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
+              return [A.length >= 12, [...S].length, A.every(e => LN(e) === 1) && new Set(A.map(e => Math.round(e.getBoundingClientRect().right))).size === 1, document.documentElement.scrollWidth <= innerWidth + 1, kpiP1DocStats('2569-12').appr]; }"""), [True, 1, True, True, 2]); pg.shot(f'status{w}')
+        pg.set_viewport_size({'width': 390, 'height': 844})
+        # N17
+        C(E + 'N17', ev("""() => { document.documentElement.classList.add('dk'); const b = document.createElement('button'); b.className = 'swal2-confirm swal2-styled'; b.setAttribute('style', 'display:inline-block;background-color: #64748b;'); document.body.appendChild(b); const c = getComputedStyle(b).color; b.remove(); return [/timeZone: 'Asia\\/Bangkok'/.test(String(sessKick)), c, getComputedStyle(document.getElementById('tglPos')).display]; }"""), [True, 'rgb(255, 255, 255)', 'none'])
         C(E + 'errors', pg.errs, []); br.close()
 print('FAILS', fails) if fails else print('ALL KPI-952B CASES PASSED')
 raise SystemExit(1 if fails else 0)
