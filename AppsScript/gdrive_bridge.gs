@@ -1,6 +1,6 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * Google Apps Script Bridge v2.9 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
+ * Google Apps Script Bridge v3.0 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
  * รองรับครบ 4 คำสั่ง: เก็บ (upload) · ดึง (list/download) · แก้ไข (update) · ลบ (delete)
  * สำหรับทุกไฟล์ในระบบ: ตารางเวร · ตารางโอที · แลกเวร · Request Day · KPI · เวชระเบียน/IC
  * ═══════════════════════════════════════════════════════════════════════════
@@ -21,6 +21,7 @@
  * 5. กด Deploy → New deployment (หรือ Manage deployments → Edit → New version) → Web app
  *    - Execute as: Me · Who has access: Anyone
  * 6. นำ Web app URL (https://script.google.com/macros/s/.../exec) ไปวางในหน้า "ข้อมูลหน่วยงาน"
+ * หมายเหตุ v3.0: ไฟล์ที่รวมทั้งปีมีโฟลเดอร์ตามงาน เช่น "Phlebitis", "ข้อมูลรวมของหอ" (ดูจากชื่อไฟล์และปีงบในชื่อ) · ไฟล์ใหม่สร้างในโฟลเดอร์นั้น · ไฟล์เดิมที่ยังอยู่ด้านนอกอัปเดตที่เดิม ไม่ย้ายเอง · ย้ายด้วย runKpiYearPlan (ดูรายการ) → runKpiYearOne (1 ไฟล์) → runKpiYear (ที่เหลือ) · ย้ายกลับ runKpiYearBack · ไม่ลบ ไม่ทับ ไม่เปลี่ยนสิทธิ์
  * หมายเหตุ v2.9: แอดมินหอ (KPI_EDITORS) เปิดดูไฟล์ใน FILE KPI ได้ แต่แก้ไฟล์ไม่ได้ ผู้แก้คือหัวหน้าหอและพยาบาลผู้รับผิดชอบ (แอดมินที่เป็นผู้รับผิดชอบเอกสารนั้นเองยังแก้ได้) · ไฟล์เดิมที่แอดมินเป็น Editor ลดเป็น Viewer เมื่ออัปหรือซิงก์สิทธิ์ · kpi_share_sync บอกจำนวนอีเมลและไฟล์ที่แชร์ไม่สำเร็จ · อ่านรายชื่อผู้รับผิดชอบไม่ได้ = ไม่ถอดสิทธิ์ใคร
  * หมายเหตุ v2.8: ใน "FILE KPI <ปีงบ>" มีโฟลเดอร์ย่อย 12 เดือน เช่น "มกราคม 70" · ไฟล์ประจำเดือนเข้าโฟลเดอร์ของเดือนนั้นเอง (ดูจากชื่อไฟล์) · ไฟล์ไตรมาสอยู่ในเดือนสุดท้ายของไตรมาส · ไฟล์ของ 3 เอกสารที่ส่งส่วนกลางอยู่ใน "เอกสารส่วนกลาง" · ไฟล์ที่รวมทั้งปีอยู่ด้านนอก · ลิงก์เดิมใช้ได้เหมือนเดิม
  * หมายเหตุ v2.6: ไฟล์ในโฟลเดอร์ "FILE KPI <ปีงบ>" เขียนทับที่เดิม (ลิงก์และประวัติเวอร์ชันเดิม · ต้องเปิด Drive API ตามข้อ 4) · ถ้ามีคนแก้ไฟล์บน Drive เอง ระบบเก็บสำเนา "(แก้มือ …)" ก่อนเขียนทับ
@@ -72,7 +73,7 @@ function doPost(e) {
       var icSheetIdPing = String(props.getProperty('IC_SHEET_ID') || '').trim();
       return jsonOut({
         ok: true,
-        version: '2.9',
+        version: '3.0',
         email: allowedEmail,
         rootFolder: rootOk ? rootName : '(ยังไม่ได้ตั้งค่า ROOT_FOLDER_ID)',
         supabaseLinked: !!sbCfg,
@@ -178,7 +179,7 @@ function doPost(e) {
       collectFolderFiles(parentFolder, filterCat, '', items, limit, wardName);
       items.sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); });
       var sbSynced2 = sbUpsertFiles(sbCfg, orgOwnerId, items);
-      var listOut = { ok: true, version: '2.9', files: items, count: items.length, supabaseSynced: sbSynced2 };
+      var listOut = { ok: true, version: '3.0', files: items, count: items.length, supabaseSynced: sbSynced2 };
       if (months) listOut.months = months;
       if (!orgOwnerId) {
         listOut.warning = 'org_not_configured';
@@ -229,6 +230,7 @@ function doPost(e) {
       var nextCat = body.newCategory ? cleanCat(body.newCategory) : cleanCat(body.category);
       var nextYm = body.newPeriodYm !== undefined ? cleanYm(body.newPeriodYm) : cleanYm(body.periodYm);
       var kSub = kpiMonthDir(nextCat, fUp.getName()); if (isKpiFolder(nextCat)) nextYm = '';   // v2.7
+      if (!kSub && (kSub = kpiYearDir(nextCat, fUp.getName()))) { var upP = fUp.getParents(), upT = liveDir(parentFolder, nextCat); if (upT && upP.hasNext() && upP.next().getId() === upT.getId()) kSub = ''; }   // v3.0: ไฟล์รายปีที่ยังอยู่ด้านนอก = อยู่ที่เดิม
       var targetF = ensureFolderPath(parentFolder, nextCat, kSub || nextYm), tName = kSub ? nextCat + '/' + kSub : targetF.getName();
       if (body.newCategory || body.newPeriodYm !== undefined) {
         try { fUp.moveTo(targetF); } catch (mvErr) {}
@@ -324,6 +326,50 @@ function kpiMonthDir(cat, name) {   // ชื่อไฟล์ → ชื่อ
   var s = KPI_MONTH_TH[m - 1] + ' ' + String(y).slice(-2);
   return (m >= 10 ? y + 1 : y) === Number(String(cat).slice(-4)) ? s : '';
 }
+/* ── v3.0: ไฟล์ที่รวมทั้งปี → โฟลเดอร์ตามงาน (เลขปีงบในชื่อต้องตรงกับโฟลเดอร์ FILE KPI) ── */
+var KPI_INFO_DIR = 'ข้อมูลรวมของหอ';
+var KPI_YEAR_DIRS = [
+  [/^(?:ข้อมูลรวม|Service_Profile)_.*ปีงบ(\d{4})(?=[_. ])/, KPI_INFO_DIR],
+  [/^สถิติรายบุคคล_.*ปีงบ(\d{4})(?=[_. ])/, 'สถิติรายบุคคล'],   // แยกจากข้อมูลรวม เพราะแอดมินหอไม่มีสิทธิ์เปิด
+  [/^รายงาน_Phlebitis_(\d{4})(?=[_. ])/, 'Phlebitis'],
+  [/^สถิติปี(\d{2})(?=[_. ])/, 'สถิติหอผู้ป่วย'],
+  [/^สรุปงานบริหารความเสี่ยง_(?:.*_)?(\d{2})(?=[. ])/, 'บริหารความเสี่ยง'],
+  [/^DM_.*ปีงบ(\d{4})(?=[_. ])/, 'เบาหวาน (DM)'],
+  [/^(?:KPI_)?ServicePlan_STEMI_.*ปีงบ(\d{4})(?=[_. ])/, 'STEMI ACS'],
+  [/^KPI_Stroke_HA_.*ปีงบ(\d{4})(?=[_. ])/, 'Stroke HA'],
+  [/^PC_.*ปีงบ(\d{4})(?=[_. ])/, 'Palliative Care']
+];
+function kpiYearDir(cat, name) {   // ชื่อไฟล์ → โฟลเดอร์ตามงาน ('' = ไม่ใช่ไฟล์รายปี หรือเป็นของปีงบอื่น)
+  if (!isKpiFolder(cat) || kpiMonthDir(cat, name)) return '';
+  var n = String(name || ''), r; if (n.normalize) n = n.normalize('NFC');
+  for (var i = 0; i < KPI_YEAR_DIRS.length; i++) if ((r = KPI_YEAR_DIRS[i][0].exec(n))) return r[1] === String(cat).slice(-r[1].length) ? KPI_YEAR_DIRS[i][1] : '';
+  return '';
+}
+function liveDir(parent, name) { for (var it = parent.getFoldersByName(name); it.hasNext();) { var d = it.next(); if (!d.isTrashed()) return d; } return null; }
+function kpiYearMove(mode) {   // mode: plan = ดูอย่างเดียว · one = 1 ไฟล์ · all = ทั้งหมด · back = ย้ายกลับไปด้านนอก · ไม่ลบ ไม่ทับ ไม่แตะสิทธิ์
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(30000)) { Logger.log('มีเครื่องอื่นกำลังซิงก์ ลองใหม่'); return null; }
+  try {
+    var t0 = Date.now(), out = { mode: mode, moved: [], left: [] }, root = DriveApp.getFolderById(String(PropertiesService.getScriptProperties().getProperty('ROOT_FOLDER_ID') || '').trim());
+    for (var it = root.getFolders(); it.hasNext();) {
+      var top = it.next(), cat = top.getName(), L = [], from = [top]; if (top.isTrashed() || !isKpiFolder(cat)) continue;
+      if (mode === 'back') { from = []; KPI_YEAR_DIRS.forEach(function (y) { var d = liveDir(top, y[1]); if (d) from.push(d); }); }
+      from.forEach(function (d) { for (var g = d.getFiles(); g.hasNext();) { var f = g.next(), s = f.isTrashed() ? '' : kpiYearDir(cat, f.getName()); if (s && (mode !== 'back' || d.getName() === s)) L.push([f, s]); } });
+      for (var i = 0; i < L.length; i++) {
+        var q = L[i][0], nm = q.getName(), to = mode === 'back' ? top : liveDir(top, L[i][1]), tx = q.getId().slice(0, 6) + ' ' + nm + ' > ' + cat + (mode === 'back' ? '' : '/' + L[i][1]);
+        if (to && firstLive(to, nm)) { out.left.push(tx + ' (มีชื่อนี้แล้ว)'); continue; }
+        if (mode === 'plan') { out.moved.push(tx); continue; }
+        if (Date.now() - t0 > 240000 || (mode === 'one' && out.moved.length)) { out.left.push(tx); continue; }
+        try { q.moveTo(to || top.createFolder(L[i][1])); out.moved.push(tx); } catch (mvErr) { out.left.push(tx + ' (ย้ายไม่ได้)'); }
+      }
+    }
+    Logger.log('kpiYear ' + JSON.stringify(out, null, 1)); return out;
+  } finally { lock.releaseLock(); }
+}
+/** รันเองจากหน้าแก้ไขสคริปต์เท่านั้น (เว็บเรียกไม่ได้) */
+function runKpiYearPlan() { return kpiYearMove('plan'); }
+function runKpiYearOne() { return kpiYearMove('one'); }
+function runKpiYear() { return kpiYearMove('all'); }
+function runKpiYearBack() { return kpiYearMove('back'); }
 function firstLive(dir, name) { for (var it = dir.getFilesByName(name); it.hasNext();) { var f = it.next(); if (!f.isTrashed()) return f; } return null; }
 function ensureKpiMonths(dir, cat) {   // สร้างโฟลเดอร์ที่ยังขาดให้ครบ 12 เดือน + เอกสารส่วนกลาง
   var have = {}, made = 0, names = kpiMonthNames(cat).concat(KPI_CEN_DIR);
@@ -363,6 +409,11 @@ function uploadKpiFile(root, props, sb, orgOwnerId, ownerEmail, wardName, body, 
     var sub = kpiMonthDir(cat, name), dir = sub ? ensureSubFolder(top, sub) : top, fName = sub ? cat + '/' + sub : cat;   // v2.7
     old = firstLive(dir, name);
     if (!old && sub && (old = firstLive(top, name))) { try { old.moveTo(dir); } catch (mvErr) {} }   // ไฟล์เดิมที่ยังอยู่ด้านนอก
+    var yr = sub ? '' : kpiYearDir(cat, name);   // v3.0: ไฟล์รายปี หาในโฟลเดอร์ตามงานก่อน แล้วจึงด้านนอก (อยู่ที่ไหนอัปเดตที่นั่น)
+    if (yr) {
+      var yd = liveDir(top, yr), inYr = yd ? firstLive(yd, name) : null;
+      if (inYr || !old) { old = inYr; dir = yd || top.createFolder(yr); fName = cat + '/' + yr; }
+    }
     var file = null, cp = null, kept = '', inPlace = false, oldId = '';
     if (old) {
       oldId = old.getId();
@@ -796,7 +847,7 @@ function giveView(file, emails, lower) {   // lower=false: ไม่รู้ว
 }
 function exceptEmails(list, not) { return list.filter(function (e) { return not.indexOf(e) < 0; }); }
 function kpiAdminFiles(dir, emails) {   // ไฟล์รวมที่คนวางเองหรือคัดลอกจากปีก่อน (เช่น ชีตพึงพอใจ) แอดมินหอก็เปิดดูได้เมื่อซิงก์
-  var D = [dir], cd = dir.getFoldersByName(KPI_CEN_DIR); while (cd.hasNext()) { var c = cd.next(); if (!c.isTrashed()) D.push(c); }
+  var D = [dir]; [KPI_CEN_DIR, KPI_INFO_DIR].forEach(function (n) { for (var cd = dir.getFoldersByName(n); cd.hasNext();) { var c = cd.next(); if (!c.isTrashed()) D.push(c); } });
   for (var k = 0; k < D.length; k++) for (var it = D[k].getFiles(); it.hasNext();) { var f = it.next(); if (isKpiAdminFile(f.getName()) && !f.isTrashed()) giveView(f, emails, true); }
 }
 function addEditorQuiet(file, email) {
