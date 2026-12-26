@@ -459,6 +459,16 @@ if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p10_install.sh" "${DATABA
 fi
 grep -q "FAIL: test_kpi_p10.sql" /tmp/kp10_neg.log || { cat /tmp/kp10_neg.log; echo "FAIL: negative KPI-P10 SQL failed for another reason" >&2; exit 1; }
 echo "NEGATIVE OK: KPI-P10 SQL test fails without part1_kpi_p10_2569-12.sql"
+SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p10_install.sh" "${DATABASE_URL}" > /tmp/kp10_again.log 2>&1 || { cat /tmp/kp10_again.log; echo "FAIL: test_kpi_p10_install.sh (second run)" >&2; exit 1; }   # .950: test_kp10 is the base of p11
+for f in "${REF_TEST_DIR}/test_kpi_p11_install.sh" "${REF_TEST_DIR}/test_kpi_p11.sql" "${REF_TEST_DIR}/../Reference/rollback_part1_kpi_p11.sql"; do require_file "$f"; done   # .950
+OUT=$(SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p11_install.sh" "${DATABASE_URL}" 2>&1) || { echo "$OUT"; echo "FAIL: test_kpi_p11_install.sh" >&2; exit 1; }
+echo "$OUT"
+echo "$OUT" | grep -q "ALL KPI-P11 INSTALL CASES PASSED" || { echo "FAIL: test_kpi_p11_install.sh (missing PASS line)" >&2; exit 1; }
+if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p11_install.sh" "${DATABASE_URL}" --omit-p11 > /tmp/kp11_neg.log 2>&1; then
+  cat /tmp/kp11_neg.log; echo "FAIL: negative KPI-P11 SQL (p11 omitted) did not fail" >&2; exit 1
+fi
+grep -q "FAIL: test_kpi_p11.sql" /tmp/kp11_neg.log || { cat /tmp/kp11_neg.log; echo "FAIL: negative KPI-P11 SQL failed for another reason" >&2; exit 1; }
+echo "NEGATIVE OK: KPI-P11 SQL test fails without part1_kpi_p11_2569-12.sql"
 if SQL_DIR="${SQL_DIR}" bash "${REF_TEST_DIR}/test_kpi_p2_install.sh" "${DATABASE_URL}" --omit-p2 > /tmp/kp2_neg.log 2>&1; then
   cat /tmp/kp2_neg.log; echo "FAIL: negative KPI-P2 SQL (p2 omitted) did not fail" >&2; exit 1
 fi
@@ -513,6 +523,7 @@ run_client_915 test_946_layout.py "ALL LAYOUT-946 CASES PASSED" "L946_FAIL"
 run_client_915 test_946_roles.py "ALL KPI-946 CASES PASSED" "K946_FAIL"
 run_client_915 test_948_get_file.py "ALL KPI-948 CASES PASSED" "K948_FAIL"
 run_client_915 test_949_rights.py "ALL KPI-949 CASES PASSED" "K949_FAIL"
+run_client_915 test_950_admin_view.py "ALL KPI-950 CASES PASSED" "K950_FAIL"
 for f in "${REF_TEST_DIR}/test_926_relay.js" "${SQL_DIR}/kpi-drive-relay.ts"; do require_file "$f"; done   # .926
 OUT=$(RELAY_TS="${SQL_DIR}/kpi-drive-relay.ts" node "${REF_TEST_DIR}/test_926_relay.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_926_relay.js" >&2; exit 1; }
 echo "$OUT"; echo "$OUT" | grep -q "ALL RELAY-926 CASES PASSED" || { echo "FAIL: test_926_relay.js (missing PASS line)" >&2; exit 1; }
