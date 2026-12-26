@@ -1,6 +1,6 @@
 /**
  * ═══════════════════════════════════════════════════════════════════════════
- * Google Apps Script Bridge v3.0 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
+ * Google Apps Script Bridge v3.1 — ระบบจัดเก็บไฟล์กลาง (Apps Script ⇄ Supabase) + สิทธิ์ไฟล์ KPI รายเอกสาร (A-12 Server-Side Scope Lock)
  * รองรับครบ 4 คำสั่ง: เก็บ (upload) · ดึง (list/download) · แก้ไข (update) · ลบ (delete)
  * สำหรับทุกไฟล์ในระบบ: ตารางเวร · ตารางโอที · แลกเวร · Request Day · KPI · เวชระเบียน/IC
  * ═══════════════════════════════════════════════════════════════════════════
@@ -21,6 +21,7 @@
  * 5. กด Deploy → New deployment (หรือ Manage deployments → Edit → New version) → Web app
  *    - Execute as: Me · Who has access: Anyone
  * 6. นำ Web app URL (https://script.google.com/macros/s/.../exec) ไปวางในหน้า "ข้อมูลหน่วยงาน"
+ * หมายเหตุ v3.1: ไฟล์ที่กดส่งเองจากหน้าเว็บเข้าโฟลเดอร์ด้วย · ทั้งปี ("ปีงบประมาณ_2570") → โฟลเดอร์ตามชื่อโรค รวมโรคที่หัวหน้าเพิ่มเอง · ไตรมาส → เดือนสุดท้ายของไตรมาส · รายวันและช่วงที่กำหนดเอง → เดือนของวันสุดท้าย
  * หมายเหตุ v3.0: ไฟล์ที่รวมทั้งปีมีโฟลเดอร์ตามงาน เช่น "Phlebitis", "ข้อมูลรวมของหอ" (ดูจากชื่อไฟล์และปีงบในชื่อ) · ไฟล์ใหม่สร้างในโฟลเดอร์นั้น · ไฟล์เดิมที่ยังอยู่ด้านนอกอัปเดตที่เดิม ไม่ย้ายเอง · ย้ายด้วย runKpiYearPlan (ดูรายการ) → runKpiYearOne (1 ไฟล์) → runKpiYear (ที่เหลือ) · ย้ายกลับ runKpiYearBack · ไม่ลบ ไม่ทับ ไม่เปลี่ยนสิทธิ์
  * หมายเหตุ v2.9: แอดมินหอ (KPI_EDITORS) เปิดดูไฟล์ใน FILE KPI ได้ แต่แก้ไฟล์ไม่ได้ ผู้แก้คือหัวหน้าหอและพยาบาลผู้รับผิดชอบ (แอดมินที่เป็นผู้รับผิดชอบเอกสารนั้นเองยังแก้ได้) · ไฟล์เดิมที่แอดมินเป็น Editor ลดเป็น Viewer เมื่ออัปหรือซิงก์สิทธิ์ · kpi_share_sync บอกจำนวนอีเมลและไฟล์ที่แชร์ไม่สำเร็จ · อ่านรายชื่อผู้รับผิดชอบไม่ได้ = ไม่ถอดสิทธิ์ใคร
  * หมายเหตุ v2.8: ใน "FILE KPI <ปีงบ>" มีโฟลเดอร์ย่อย 12 เดือน เช่น "มกราคม 70" · ไฟล์ประจำเดือนเข้าโฟลเดอร์ของเดือนนั้นเอง (ดูจากชื่อไฟล์) · ไฟล์ไตรมาสอยู่ในเดือนสุดท้ายของไตรมาส · ไฟล์ของ 3 เอกสารที่ส่งส่วนกลางอยู่ใน "เอกสารส่วนกลาง" · ไฟล์ที่รวมทั้งปีอยู่ด้านนอก · ลิงก์เดิมใช้ได้เหมือนเดิม
@@ -73,7 +74,7 @@ function doPost(e) {
       var icSheetIdPing = String(props.getProperty('IC_SHEET_ID') || '').trim();
       return jsonOut({
         ok: true,
-        version: '3.0',
+        version: '3.1',
         email: allowedEmail,
         rootFolder: rootOk ? rootName : '(ยังไม่ได้ตั้งค่า ROOT_FOLDER_ID)',
         supabaseLinked: !!sbCfg,
@@ -179,7 +180,7 @@ function doPost(e) {
       collectFolderFiles(parentFolder, filterCat, '', items, limit, wardName);
       items.sort(function (a, b) { return String(b.updated_at).localeCompare(String(a.updated_at)); });
       var sbSynced2 = sbUpsertFiles(sbCfg, orgOwnerId, items);
-      var listOut = { ok: true, version: '3.0', files: items, count: items.length, supabaseSynced: sbSynced2 };
+      var listOut = { ok: true, version: '3.1', files: items, count: items.length, supabaseSynced: sbSynced2 };
       if (months) listOut.months = months;
       if (!orgOwnerId) {
         listOut.warning = 'org_not_configured';
@@ -322,6 +323,8 @@ function kpiMonthDir(cat, name) {   // ชื่อไฟล์ → ชื่อ
     else { y = Number(r[1]); m = Number(r[2]); }
   } else if ((r = /_Q([1-4])_(\d{4})(?=[_. ])/.exec(n))) { m = [12, 3, 6, 9][Number(r[1]) - 1]; y = m === 12 ? Number(r[2]) - 1 : Number(r[2]); }
   else if ((r = new RegExp('_(' + KPI_MONTH_TH.join('|') + ')_(\\d{4})(?=[_. ])').exec(n))) { m = KPI_MONTH_TH.indexOf(r[1]) + 1; y = Number(r[2]); }
+  else if ((r = /_ไตรมาส_([1-4])_ปีงบ_(\d{4})(?=[_. ])/.exec(n))) { m = [12, 3, 6, 9][Number(r[1]) - 1]; y = m === 12 ? Number(r[2]) - 1 : Number(r[2]); }   // v3.1: กดส่งเองจากหน้าไตรมาส
+  else if ((r = /_(?:รายวัน|\d{1,2}_\d{1,2}_\d{4}_–)_\d{1,2}_(\d{1,2})_(\d{4})(?=[_. ])/.exec(n)) && Number(r[1]) <= 12) { m = Number(r[1]); y = Number(r[2]); }   // v3.1: รายวัน / ช่วงที่กำหนดเอง ใช้วันสุดท้าย
   if (!m) return '';
   var s = KPI_MONTH_TH[m - 1] + ' ' + String(y).slice(-2);
   return (m >= 10 ? y + 1 : y) === Number(String(cat).slice(-4)) ? s : '';
@@ -343,7 +346,9 @@ function kpiYearDir(cat, name) {   // ชื่อไฟล์ → โฟลเ�
   if (!isKpiFolder(cat) || kpiMonthDir(cat, name)) return '';
   var n = String(name || ''), r; if (n.normalize) n = n.normalize('NFC');
   for (var i = 0; i < KPI_YEAR_DIRS.length; i++) if ((r = KPI_YEAR_DIRS[i][0].exec(n))) return r[1] === String(cat).slice(-r[1].length) ? KPI_YEAR_DIRS[i][1] : '';
-  return '';
+  if (!(r = /^KPI_(.+?)(?:_(?:ทะเบียนผู้ป่วย|รวมทั้งหมด|ตารางตัวชี้วัด))?_ปีงบประมาณ_(\d{4})(?=[_. ])/.exec(n)) || r[2] !== String(cat).slice(-4)) return '';   // v3.1: ชื่อโรคในชื่อไฟล์ = ชื่อโฟลเดอร์
+  var d = cleanName(r[1].replace(/_+/g, ' '), 80);
+  return kpiMonthNames(cat).concat(KPI_CEN_DIR).indexOf(d) < 0 ? d : '';
 }
 function liveDir(parent, name) { for (var it = parent.getFoldersByName(name); it.hasNext();) { var d = it.next(); if (!d.isTrashed()) return d; } return null; }
 function kpiYearMove(mode) {   // mode: plan = ดูอย่างเดียว · one = 1 ไฟล์ · all = ทั้งหมด · back = ย้ายกลับไปด้านนอก · ไม่ลบ ไม่ทับ ไม่แตะสิทธิ์
@@ -352,7 +357,7 @@ function kpiYearMove(mode) {   // mode: plan = ดูอย่างเดีย
     var t0 = Date.now(), out = { mode: mode, moved: [], left: [] }, root = DriveApp.getFolderById(String(PropertiesService.getScriptProperties().getProperty('ROOT_FOLDER_ID') || '').trim());
     for (var it = root.getFolders(); it.hasNext();) {
       var top = it.next(), cat = top.getName(), L = [], from = [top]; if (top.isTrashed() || !isKpiFolder(cat)) continue;
-      if (mode === 'back') { from = []; KPI_YEAR_DIRS.forEach(function (y) { var d = liveDir(top, y[1]); if (d) from.push(d); }); }
+      if (mode === 'back') { from = []; for (var h = top.getFolders(); h.hasNext();) { var hd = h.next(); if (!hd.isTrashed()) from.push(hd); } }   // v3.1: รวมโฟลเดอร์โรคที่เพิ่มเอง
       from.forEach(function (d) { for (var g = d.getFiles(); g.hasNext();) { var f = g.next(), s = f.isTrashed() ? '' : kpiYearDir(cat, f.getName()); if (s && (mode !== 'back' || d.getName() === s)) L.push([f, s]); } });
       for (var i = 0; i < L.length; i++) {
         var q = L[i][0], nm = q.getName(), to = mode === 'back' ? top : liveDir(top, L[i][1]), tx = q.getId().slice(0, 6) + ' ' + nm + ' > ' + cat + (mode === 'back' ? '' : '/' + L[i][1]);
