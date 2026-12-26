@@ -211,12 +211,27 @@
   },
   {
     "fn": "swoItemHTML",
-    "expr": "swShow(r) ? [r.req_nid, r.rcv_nid].map(id => [id, swShowOf(r, id)]).filter(x => x[1].length).map(([id, L]) => `${mEsc(mShortName((id === r.req_nid ? r.req_name : r.rcv_name) || ''))} ${L.map(c => `${swFmtDate(c.iso)} ${swWord(c.from)} → ${swWord(c.to)}`).join(', ')}`).join(' · ') : [[r.req_name, r.req_date, swAF(r), swReqTo(r)]].concat(k !== 'head' || swHeadB(r) ? [[r.rcv_name, r.rcv_date || r.req_date, swBF(r), swRcvTo(r)]] : []).map(([n, iso, f, t]) => `<span class=\"nb\">${k === 'other' || swHeadTwo(r) ? mEsc(mShortName(n || '')) + ' ' : ''}${swFmtDate(iso)} ${swWord(f)} → ${swWord(t)}</span>`).join('<i class=\"nbs\"> · </i>')",
+    "expr": "swShow(r) ? [r.req_nid, r.rcv_nid].map(id => [id, swShowOf(r, id)]).filter(x => x[1].length).map(([id, L]) => `${mEsc(mShortName((id === r.req_nid ? r.req_name : r.rcv_name) || ''))} ${L.map(c => `${swFmtDate(c.iso)} ${swWord(c.from)} → ${swWord(c.to)}`).join(', ')}`).join(' · ') : [[r.req_name, r.req_date, swAF(r), swReqTo(r)]].concat(k !== 'head' || swHeadB(r) ? [[r.rcv_name, r.rcv_date || r.req_date, swBF(r), swRcvTo(r)]] : []).map(([n, iso, f, t]) => `<span class=\"nb\">${k === 'other' || swHeadTwo(r) ? nmHTML(mShortName(n || '')) + ' ' : ''}${swFmtDate(iso)} <span class=\"nw\">${swWord(f)} → ${swWord(t)}</span></span>`).join('<i class=\"nbs\"> · </i>')",
     "reason": "A1 ชื่อผ่าน mEsc(mShortName(...)) · รหัสเวรผ่าน swWord() ซึ่งเรียก mEsc · วันที่จาก swFmtDate()"
   },
   {
     "fn": "swCancelHeadRow",
     "expr": "[[r.req_name, r.req_date, cur, r.req_to]].concat(curR !== null ? [[r.rcv_name, r.rcv_date, curR, r.rcv_to]] : []).filter(x => (x[2] || '') !== (x[3] || '')).map(([n, iso, c, t]) => `${mEsc(mShortName(n || ''))} ${swFmtDate(iso)} ตอนนี้: ${c ? swWord(c) : 'ว่าง'} (บันทึกไว้ ${t ? swWord(t) : 'ว่าง'})`).join('<br>')",
     "reason": "A1 ชื่อผ่าน mEsc(mShortName(...)) · รหัสเวรผ่าน swWord() ซึ่งเรียก mEsc · วันที่จาก swFmtDate()"
+  },
+  {
+    "fn": "nameCellHTML",
+    "expr": "nmHTML(n.name)",
+    "reason": "A1 nmHTML(): ทุกคำผ่าน mEsc ก่อนใส่ใน <span class=\"nmw\">"
+  },
+  {
+    "fn": "renderScheduleV1",
+    "expr": "nmHTML(n.name)",
+    "reason": "A1 nmHTML(): ทุกคำผ่าน mEsc ก่อนใส่ใน <span class=\"nmw\">"
+  },
+  {
+    "fn": "drRenderGrid",
+    "expr": "nmHTML(n.name)",
+    "reason": "A1 nmHTML(): ทุกคำผ่าน mEsc ก่อนใส่ใน <span class=\"nmw\">"
   }
 ]
