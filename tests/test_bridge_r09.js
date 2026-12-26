@@ -363,12 +363,12 @@ function runAllCases(gsCode) {
       },
     ],
     [
-      'T10: ping -> version:2.9',
+      'T10: ping -> version:3.0',
       () => {
         const env = buildHarness(gsCode);
         const res = env.post({ token: VALID_TOKEN, email: MOCK_EMAIL, action: 'ping' });
         assert.strictEqual(res.ok, true);
-        assert.strictEqual(res.version, '2.9', `expected version 2.9, got ${res.version}`);
+        assert.strictEqual(res.version, '3.0', `expected version 3.0, got ${res.version}`);
       },
     ],
     [
