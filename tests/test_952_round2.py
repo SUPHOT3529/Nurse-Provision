@@ -79,7 +79,7 @@ with sync_playwright() as p:
             ev("async () => { Swal.close(); await W(500); }")
             C(E + f'N9 {w}', ev("""() => { const d = document.createElement('div'), N = state.nurses.filter(x => !isHeadRole(x)), D = '2026-12-24'; d.innerHTML = swFormTable({ kind: 'swap', req_nid: N[0].id, rcv_nid: N[1].id, req_name: 'สมหญิงนามสกุลยาวมาก', req_pos: 'พยาบาลวิชาชีพ', rcv_name: 'สมชาย ใจดี', rcv_pos: 'พยาบาล', req_date: D, rcv_date: D, req_shift: 'ช', rcv_shift: 'บ', status: 'pending' }); d.style.cssText = 'padding:0 18px'; document.body.appendChild(d); const t = d.querySelector('table'), T = [...t.querySelectorAll('td:nth-child(4),td:nth-child(6)')].filter(x => x.textContent.trim()), r = [T.length > 0, T.every(x => LN(x) === 1), t.getBoundingClientRect().right <= innerWidth]; d.remove(); return r; }"""), [True, True, True])
         # N12
-        C(E + 'N12', ev("() => [/kpiRtRender\\(\\)/.test(String(kpiLockRun)), /kpiFsKick\\(\\)/.test(String(kpiP1HandleAction).split(\"k === 'p1-approve'\")[1].slice(0, 260))]"), [True, True])
+        C(E + 'N12', ev("() => [/kpiRtRender\\(\\)/.test(String(kpiLockRun)), /kpiFsKick\\(\\)/.test(String(kpiP1HandleAction).split(\"k === 'p1-approve'\")[1].split(\"k === 'p1-reject'\")[0])]"), [True, True])
         C(E + 'errors', pg.errs, []); br.close()
 print('FAILS', fails) if fails else print('ALL KPI-952B CASES PASSED')
 raise SystemExit(1 if fails else 0)
