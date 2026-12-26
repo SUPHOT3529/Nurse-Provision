@@ -2,6 +2,7 @@
 # .950 ward admin looks only: figures of documents, cases and the Service Profile are edited by the head and the responsible nurse · Reviewer fixture (fake patients, nothing leaves the page)
 # V1 who may edit / see each document   V2 saving through the page: admin's figures are refused before anything is sent, links are saved, a responsible admin and the head save   V3 a file record written for the admin (link only) passes, a figure does not   V4 cases: admin sees and transfers, never adds / edits / deletes, except an own case
 # V5 Service Profile belongs to the head   V6 personal statistics: one "edited after approval" for the nurse who did it, never for head / admin / unknown   V7 choosing another month clears the "only ..." filter, "mine" stays   V8 small words: 8 of n patients, month names do not overlap   V9 every document page of the admin has no open figure box, at 390 and 1366 px without side scroll
+# V10 a view-only case with several diseases: every disease tab opens, all fields stay locked, no "save" words   V11 the form page tells a viewer to look, not to fill in; the documents choice in the register opens the documents
 # Pass = "ALL KPI-950 CASES PASSED"
 import argparse, os, re
 from playwright.sync_api import sync_playwright
@@ -63,6 +64,14 @@ with sync_playwright() as p:
             pg.set_viewport_size({'width': w, 'height': 844})
             C(E + f'V9 {w}', ev("""async () => { AS('admin'); kpiView = 'docs'; kpiGv = '_ind_docs'; kpiP1State.docSub = 'forms'; const bad = []; let n = 0; for (const d of KPI_P1_DOCS) { kpiDocTab = d.key; await renderKpi(); await W(30); const w = document.querySelector('.kdoc-page'); if (!w) { bad.push(d.key + ' none'); continue; }
               n += !!w.querySelector('.kdoc-ro'); if ([...w.querySelectorAll('input, textarea')].some(e => e.getClientRects().length && !e.matches(':disabled') && !e.readOnly && !/-q$/.test(e.dataset.k || ''))) bad.push(d.key + ' open'); if ([...w.querySelectorAll('button')].some(e => e.getClientRects().length && /บันทึก|ดึงข้อมูล|ดึงยอด|เพิ่ม/.test(e.textContent))) bad.push(d.key + ' button'); if (document.documentElement.scrollWidth > innerWidth + 1) bad.push(d.key + ' wide'); } return [n >= 9, bad]; }"""), [True, []])
+        # V10
+        for w in (390, 1366):
+            pg.set_viewport_size({'width': w, 'height': 844})
+            C(E + f'V10 {w}', ev("""async () => { const o = {}; for (const r of ['admin', 'head']) { AS(r); const c = kpiRows.find(x => x.id === '1'); c.diseases = [...new Set([...(c.diseases || []), '_stroke', '_stemi'])]; kpiDyR = c.id; kpiDyD = null; kpiDyTab = ''; kpiView = 'daily'; await renderKpi(); await W(60); const b = document.getElementById('dyBox'), T = [...b.querySelectorAll('[data-k=dytab]')], on = () => [...b.querySelectorAll('[data-dyt]')].filter(x => x.getClientRects().length).map(x => x.dataset.dyt).join(), ok = []; for (const x of T) { x.click(); await W(20); ok.push(on() === x.dataset.v); }
+              const F = [...b.querySelectorAll('[data-dyt] input, [data-dyt] select, [data-dyt] textarea, [name=dyCs], #dyN'), ]; o[r] = [T.length > 1, ok.every(Boolean), F.length > 9, F.filter(x => x.matches(':disabled')).length === (r === 'admin' ? F.length : 0) || r === 'head', /บันทึกการประเมิน/.test(b.textContent), document.documentElement.scrollWidth <= innerWidth + 1]; } return o; }"""), {'admin': [True, True, True, True, False, True], 'head': [True, True, True, True, True, True]})
+        # V11
+        C(E + 'V11', ev("""async () => { const o = []; kpiView = 'docs'; kpiGv = '_ind_docs'; kpiP1State.docSub = 'forms'; kpiDocTab = 'mr'; for (const r of ['admin', 'head']) { AS(r); await renderKpi(); await W(30); o.push(document.querySelector('.kdoc-top h3').textContent, /กรอก →|บันทึกให้อัตโนมัติ/.test(document.querySelector('.kdoc-page').textContent)); }
+          AS('head'); kpiGv = 'all'; kpiView = 'reg'; await renderKpi(); await W(60); const s = document.querySelector('#kpiWrap [data-k=gvs]'); s.value = '_ind_docs'; s.dispatchEvent(new Event('change', { bubbles: true })); await W(200); o.push(kpiView, !!document.querySelector('.kdoc-page')); return o; }"""), ['👁️ ดูแบบฟอร์มเอกสาร', False, '📝 กรอกแบบฟอร์มเอกสาร', True, 'docs', True])
         C(E + 'errors', errs, []); br.close()
 if fails: raise SystemExit('FAILED: ' + ', '.join(fails))
 print('ALL KPI-950 CASES PASSED')
