@@ -526,6 +526,7 @@ run_client_915 test_949_rights.py "ALL KPI-949 CASES PASSED" "K949_FAIL"
 run_client_915 test_950_admin_view.py "ALL KPI-950 CASES PASSED" "K950_FAIL"
 run_client_915 test_951_words.py "ALL KPI-951 CASES PASSED" "K951_FAIL"
 run_client_915 test_951_two.py "ALL KPI-951B CASES PASSED" "K951B_FAIL"
+run_client_915 test_952_labels.py "ALL KPI-952 CASES PASSED" "K952_FAIL"
 for f in "${REF_TEST_DIR}/test_926_relay.js" "${SQL_DIR}/kpi-drive-relay.ts"; do require_file "$f"; done   # .926
 OUT=$(RELAY_TS="${SQL_DIR}/kpi-drive-relay.ts" node "${REF_TEST_DIR}/test_926_relay.js" 2>&1) || { echo "$OUT"; echo "FAIL: test_926_relay.js" >&2; exit 1; }
 echo "$OUT"; echo "$OUT" | grep -q "ALL RELAY-926 CASES PASSED" || { echo "FAIL: test_926_relay.js (missing PASS line)" >&2; exit 1; }
