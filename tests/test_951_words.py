@@ -48,6 +48,9 @@ with sync_playwright() as p:
         for r, n, x in [('admin', 0, '📑 ดูแบบฟอร์ม'), ('admin', 1, '📑 แบบฟอร์มกรอก'), ('head', 0, '📑 แบบฟอร์มกรอก'), ('nurse', 1, '📑 แบบฟอร์มกรอก')]: C(E + f'W3 {r} {n}', ev(T, [r, n]), x)
         # W4
         C(E + 'W4', ev("""async () => { const bad = []; let n = 0; for (const t of ['mr', 'ic', 'no', 'stat', 'pc', 'dm', 'phlebitis']) { const g = await FORM('head', t); for (const b of g.querySelectorAll('.kdoc-fbtn')) { n++; const m = b.dataset.m, xl = /\\.(xlsx?|docx?)$/i.test(b.title); if (b.title !== b.getAttribute('aria-label') || (m === 'prev' && (xl || !b.title.startsWith('ดูตัวอย่าง (PDF): '))) || (m === 'pdf' && xl) || (m === 'xls' && !xl)) bad.push(t + ' ' + b.title); } } return [n >= 20, bad]; }"""), [True, []])
+        C(E + 'W3 empty finding', ev("async () => { const f = async r => { const g = await FORM(r, 'mr'), v = [...g.querySelectorAll('.kdoc-fin')]; return [v.length, v.every(x => x.placeholder.includes('กดปุ่ม')), v.every(x => x.placeholder === 'ยังไม่ได้ลง')]; }; return [await f('admin'), await f('head')]; }"), [[9, False, True], [9, True, False]])
+        pg.set_viewport_size({'width': 390, 'height': 844})
+        C(E + 'W2 links on the phone', ev("async () => { const g = await FORM('nurse', 'links', __n[0]); return [...g.querySelectorAll('h3,h4')].filter(h => h.getClientRects().length).map(h => h.textContent.startsWith('🔗 ลิงก์เอกสาร')); }"), [True])
         C(E + 'errors', errs, []); br.close()
 if fails: raise SystemExit('FAILED: ' + ', '.join(fails))
 print('ALL KPI-951 CASES PASSED')

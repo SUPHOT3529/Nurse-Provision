@@ -2,6 +2,7 @@
 # .951 two people in the same document at the same time · Reviewer fixture (fake patients, nothing leaves the page)
 # T1 the merge: 12 unnamed rows stay 12, same-named rows stay, a new score lifts "NA"   T2 medical record, both save at once: both scores stay   T3 the other score arrives while my form is still the old one: it stays
 # T4 my earlier saved text is not sent again over a newer one, the same box = the last one wins, clearing a box clears it   T5 the first record of a quarter by two people   T6 the monthly forms keep the box of the other person
+# T9 somebody who saves again and again: my value waits and goes in by itself; when it never ends the box says what to do and the value stays on the screen
 # T7 deleting from a list that is out of date deletes the row I saw   T8 a mouse click on the document chooser stays on the page, choosing switches
 # Pass = "ALL KPI-951B CASES PASSED"
 import argparse, os, re
@@ -52,6 +53,10 @@ with sync_playwright() as p:
         C(E + 'T5 first record', ev("""async () => { PUT('mr', { defaultHcode: '10823' }); await OPEN('mr'); const e0 = [mr_0_0.value, mr_5_2.value]; OTHER('mr', d => { d.mr = { [K]: REC(r => { r.rows.forEach(x => x.c = x.c.map(() => '')); r.rows[5].c[2] = '0.5'; r.findings = Array(9).fill(''); }) }; }); await PICK('mr_0_0', '0.7');
           return [e0, MR().rows.length, MR().rows[0].c[0], MR().rows[5].c[2], !!MR().auditBy]; }"""), [['', ''], 12, '0.7', '0.5', True])   # the name of the auditor is one box: the last one wins
         C(E + 'T5 offline', ev("""async () => { PUT('mr', { mr: { [K]: REC() } }); await OPEN('mr'); __deny = true; await PICK('mr_0_0', '0.7'); try { Swal.close(); } catch (e) {} const a = [mr_0_0.value, Object.keys(kpiDocMrPend).length, MR().rows[0].c[0]]; __deny = false; OTHER('mr', d => { d.mr[K].rows[5].c[2] = '0.5'; }); await PICK('mr_1_0', '0.8'); return [a, MR().rows[0].c[0], MR().rows[1].c[0], MR().rows[5].c[2], Object.keys(kpiDocMrPend).length]; }"""), [['0.7', 1, '1'], '0.7', '0.8', '0.5', 0])
+        BUSY = "async n => { PUT('mr', { mr: { [K]: REC() } }); await OPEN('mr'); const r0 = supabaseClient.rpc; let i = 0; supabaseClient.rpc = (f, a) => { if (f === 'kpi_doc_data_save' && i < n) { i++; OTHER('mr', d => { d.mr[K].rows[5].note = 'รอบ ' + i; }); } return r0.call(supabaseClient, f, a); }; await PICK('mr_0_0', '0.7'); const o = [MR().rows[0].c[0], MR().rows[5].note, Swal.isVisible() ? Swal.getHtmlContainer().textContent : '', mr_0_0.value]; supabaseClient.rpc = r0; try { Swal.close(); } catch (e) {} return o; }"
+        C(E + 'T9 busy', ev(BUSY, 6), ['0.7', 'รอบ 6', '', '0.7'])
+        C(E + 'T9 never ends', ev(BUSY, 99), ['1', 'รอบ 8', 'มีคนอื่นกำลังบันทึกเอกสารนี้พร้อมกัน ค่าที่เพิ่งกรอกยังไม่ถูกบันทึก รอสักครู่แล้วกดบันทึกอีกครั้ง', '0.7'])
+        C(E + 'T9 again', ev("async () => { await kpiDocMrFlush(); return [MR().rows[0].c[0], MR().rows[5].note, Object.keys(kpiDocMrPend).length]; }"), ['0.7', 'รอบ 8', 0])
         for tab, a1, b1, fn, get in [('no', 'noMed', 'noFall', 'kpiDocNoSave', "d => { const r = d.no['2570'][12]; return [r.med, r.fall]; }"), ('stat', 'stDead', 'stRefEr', 'kpiDocStatSave', "d => { const r = d.stat['2570'].months[12]; return [r.dead, r.refEr]; }"),
               ('pc', 'pc_cancer', 'pc_chf', 'kpiDocPcSave', "d => { const r = d.pc['2570'].months[12]; return [r.cancer, r.chf]; }"), ('risk', 'rkM_A', 'rkM_B', 'kpiDocRiskSaveMonth', "d => { const r = d.risk['2570'].matrix[12]; return [r.A, r.B]; }"),
               ('dm', 'dm_admHypo', 'dm_admHyper', 'kpiDocDmSave', "d => { const r = d.dm['2570'][12]; return [r.admHypo, r.admHyper]; }"), ('ic', 'icDc', 'icDays', 'kpiDocIcSave', "d => { const r = Object.values(d.icByDept)[0]['2570'][12]; return [r.dc, r.days]; }")]:
