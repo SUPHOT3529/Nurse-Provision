@@ -23,12 +23,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: SUPHOT3529/Hospital
-          ref: f8cc717730d81d9ec015e562a550496de4a4cbf8 # r954
+          ref: 6dcab5536160e3fa2446cdf6e0dfde2ffa568955 # r954
           path: Hospital
       - name: Confirm the tested file
         run: |
           git -C Hospital rev-parse HEAD
-          python3 -c "import hashlib; h=hashlib.sha256(open('Hospital/index.html','rb').read()).hexdigest(); print('index.html sha256', h); assert h=='a21a42581c97e9705204d42eadf6ff09b9ea95d260875086244d54a0c18d0925'"
+          python3 -c "import hashlib; h=hashlib.sha256(open('Hospital/index.html','rb').read()).hexdigest(); print('index.html sha256', h); assert h=='996bf44d2fea4a5ac124bd7966f39f849a9b35dd0c027ddeb2b2ee0a658da2c7'"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
