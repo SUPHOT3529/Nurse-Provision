@@ -58,6 +58,9 @@ with sync_playwright() as p:
                 C(E + f'k draft closes {g} {w}', [o, pg.evaluate("() => !!document.querySelector('.swal2-container')")], [True, False])
             C(E + f'l infection without days {w}', pg.evaluate("() => { const B = r => (kpiIcBad946(Object.assign({ dc: '', days: '60', hai: '', vap: '', ventDays: '', cauti: '', cathDays: '', clabsi: '', cvcDays: '' }, r)) || [null])[0]; return [B({}), B({ hai: '1', days: '' }), B({ vap: '1' }), B({ cauti: '1', cathDays: '0' }), B({ clabsi: '1' }), B({ clabsi: '1', cvcDays: '5' }), B({ dc: '-1' }), B({ days: '1.5' })]; }"), [None, 'icDays', 'icVent', 'icCath', 'icCvc', None, 'icDc', 'icDays'])
             pg.evaluate("() => { window.__f = document.body.appendChild(document.createElement('input')); window.__f.id = 'icCvc'; const o = document.body.appendChild(document.createElement('input')); o.focus(); kpiIcStop946({ dc: '', days: '60', hai: '', vap: '', ventDays: '', cauti: '', cathDays: '', clabsi: '1', cvcDays: '' }); }"); go(pg, 700); pg.evaluate("() => Swal.clickConfirm()"); go(pg, 900); pg.wait_for_timeout(500)
+            for _ in range(25):   # the closing animation runs in real time: a slow computer gets up to 5 s, the check below is the same
+                if pg.evaluate("() => document.activeElement.id") == 'icCvc': break
+                go(pg, 100); pg.wait_for_timeout(200)
             C(E + f'm cursor goes to the field to fix {w}', pg.evaluate("() => document.activeElement.id"), 'icCvc'); C(E + f'errors3 {w}', pg.errs, []); pg.context.close()
         br.close()
 if fails: print('FAILED: ' + ', '.join(fails)); raise SystemExit(1)

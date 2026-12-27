@@ -97,7 +97,7 @@ with sync_playwright() as p:
         for w in (390, 1366):
             pg = page('head', seed={}, w=w); pg.evaluate("() => switchTab('kpi')"); pg.clock.run_for(800); pg.evaluate(LOAD); pg.evaluate(REG)
             pg.evaluate("async () => { kpiView = 'docs'; kpiYm = { yBE: 2570, m: 1 }; kpiDocYmApply(kpiYm); await kpiDocSepsisPullFromDb(); await kpiDocPhlebitisPullFromDb(); try { Swal.close(); } catch (e) {} kpiYm = { yBE: 2570, m: 1 }; kpiView = 'dash'; kpiGv = 'all'; await renderKpi(); }"); pg.clock.run_for(900)
-            t = pg.evaluate("() => document.getElementById('kpiWrap').innerText")
+            t = pg.evaluate("() => document.getElementById('kpiWrap').innerText.replace(/\\u00a0/g, ' ')")
             C(E + f'L11 text {w}', [x for x in ('Sepsis 1-Hour Bundle ครบ', 'ผู้ป่วย Sepsis เสียชีวิต', 'Phlebitis Grade ≥ 3', 'ทะเบียนเดือนนี้ 1 ราย · เอกสารเดือนนี้ 1', 'เป้า ≤ 2') if x not in t], [])
             C(E + f'fit {w}', pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), True)
             if a.shots: pg.locator('#kpiWrap').screenshot(path=f'{a.shots}/link_{w}.png')

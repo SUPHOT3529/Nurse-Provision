@@ -131,7 +131,7 @@
   },
   {
     "fn": "swxHeadView",
-    "expr": "card('b', 'ผู้รับแลกเวร', r.rcv_nid, r.rcv_pos)",
+    "expr": "card('b', r.kind === 'head' ? 'ร่วมเปลี่ยน' : 'ผู้รับแลกเวร', r.rcv_nid, r.rcv_pos)",
     "reason": "A1 card() L33470: mEsc(nmOf(id)) และ mEsc(pos)"
   },
   {
@@ -156,12 +156,12 @@
   },
   {
     "fn": "swFormTable",
-    "expr": "row(r.kind === 'head' ? 'ผู้ถูกเปลี่ยนเวร' : swIsSelf(r) ? 'ผู้ขอ (สลับเวรของตัวเอง)' : 'ผู้ขอแลกเวร', r.req_name, r.req_pos, swAF(r), r.req_date, swReqTo(r), swToDateA(r))",
+    "expr": "row(r.kind === 'head' ? 'ผู้ถูกเปลี่ยนเวร' : swIsSelf(r) ? 'ผู้ขอ (สลับเวรของตัวเอง)' : 'ผู้ขอแลกเวร', r.req_name, r.req_pos, swAF(r), swFdA(r), swReqTo(r), swTdA(r))",
     "reason": "A1 row() L33919: mEsc(name || '') และ mEsc(pos || '')"
   },
   {
     "fn": "swFormTable",
-    "expr": "swRcvOn(r) ? row('ผู้รับแลกเวร', r.rcv_name, r.rcv_pos, swBF(r), r.rcv_date, swRcvTo(r), swToDateB(r)) : ''",
+    "expr": "swRcvOn(r) ? row('ผู้รับแลกเวร', r.rcv_name, r.rcv_pos, swBF(r), swFdB(r), swRcvTo(r), swTdB(r)) : ''",
     "reason": "A1 row() L33919: mEsc(name || '') และ mEsc(pos || '')"
   },
   {
@@ -188,5 +188,50 @@
     "fn": "amMailPaint",
     "expr": "amFico(f.name, f.mime)",
     "reason": "A2 amFico() L38684: คืนเฉพาะอิโมจิคงที่ตามนามสกุลไฟล์ (ไม่คืนค่า f.name)"
+  },
+  {
+    "fn": "renderSchedule",
+    "expr": "posTx(n.position)",
+    "reason": "A1 posTx(): <span>${mEsc(p).replace(...)}</span> - ผ่าน mEsc ก่อนเสมอ"
+  },
+  {
+    "fn": "renderLeaves",
+    "expr": "posTx(n.position)",
+    "reason": "A1 posTx(): <span>${mEsc(p).replace(...)}</span> - ผ่าน mEsc ก่อนเสมอ"
+  },
+  {
+    "fn": "renderCombinedSchedule",
+    "expr": "posTx(n.position)",
+    "reason": "A1 posTx(): <span>${mEsc(p).replace(...)}</span> - ผ่าน mEsc ก่อนเสมอ"
+  },
+  {
+    "fn": "renderOTSchedule",
+    "expr": "posTx(n.position)",
+    "reason": "A1 posTx(): <span>${mEsc(p).replace(...)}</span> - ผ่าน mEsc ก่อนเสมอ"
+  },
+  {
+    "fn": "swoItemHTML",
+    "expr": "swShow(r) ? [r.req_nid, r.rcv_nid].map(id => [id, swShowOf(r, id)]).filter(x => x[1].length).map(([id, L]) => `${mEsc(mShortName((id === r.req_nid ? r.req_name : r.rcv_name) || ''))} ${L.map(c => `${swFmtDate(c.iso)} ${swWord(c.from)} → ${swWord(c.to)}`).join(', ')}`).join(' · ') : [[r.req_name, r.req_date, swAF(r), swReqTo(r)]].concat(k !== 'head' || swHeadB(r) ? [[r.rcv_name, r.rcv_date || r.req_date, swBF(r), swRcvTo(r)]] : []).map(([n, iso, f, t]) => `<span class=\"nb\">${k === 'other' || swHeadTwo(r) ? nmHTML(mShortName(n || '')) + ' ' : ''}${swFmtDate(iso)} <span class=\"nw\">${swWord(f)} → ${swWord(t)}</span></span>`).join('<i class=\"nbs\"> · </i>')",
+    "reason": "A1 ชื่อผ่าน mEsc(mShortName(...)) · รหัสเวรผ่าน swWord() ซึ่งเรียก mEsc · วันที่จาก swFmtDate()"
+  },
+  {
+    "fn": "swCancelHeadRow",
+    "expr": "[[r.req_name, r.req_date, cur, r.req_to]].concat(curR !== null ? [[r.rcv_name, r.rcv_date, curR, r.rcv_to]] : []).filter(x => (x[2] || '') !== (x[3] || '')).map(([n, iso, c, t]) => `${mEsc(mShortName(n || ''))} ${swFmtDate(iso)} ตอนนี้: ${c ? swWord(c) : 'ว่าง'} (บันทึกไว้ ${t ? swWord(t) : 'ว่าง'})`).join('<br>')",
+    "reason": "A1 ชื่อผ่าน mEsc(mShortName(...)) · รหัสเวรผ่าน swWord() ซึ่งเรียก mEsc · วันที่จาก swFmtDate()"
+  },
+  {
+    "fn": "nameCellHTML",
+    "expr": "nmHTML(n.name)",
+    "reason": "A1 nmHTML(): ทุกคำผ่าน mEsc ก่อนใส่ใน <span class=\"nmw\">"
+  },
+  {
+    "fn": "renderScheduleV1",
+    "expr": "nmHTML(n.name)",
+    "reason": "A1 nmHTML(): ทุกคำผ่าน mEsc ก่อนใส่ใน <span class=\"nmw\">"
+  },
+  {
+    "fn": "drRenderGrid",
+    "expr": "nmHTML(n.name)",
+    "reason": "A1 nmHTML(): ทุกคำผ่าน mEsc ก่อนใส่ใน <span class=\"nmw\">"
   }
 ]
