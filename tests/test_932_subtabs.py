@@ -37,8 +37,8 @@ with sync_playwright() as p:
         for v in pg.evaluate("() => [...document.querySelectorAll('[data-k=p1-docsub]')].map(e => e.dataset.v).reverse()"): pg.click(f'[data-k="p1-docsub"][data-v="{v}"]'); pg.wait_for_timeout(200); C(E + f'J2 docs {v}', pg.evaluate(SEE), [v, True])
         pg.click('.kpi-tabs [data-v="all"]'); pg.wait_for_timeout(300); C(E + 'J4 back', pg.evaluate(SEE), ['nurse', True])
         for w in (320, 360, 375, 381, 390, 402, 411, 430):
-            pg.set_viewport_size({'width': w, 'height': 844}); pg.evaluate("() => { kpiView = 'all'; return renderKpi(); }"); pg.wait_for_timeout(250); C(E + f'J5 head {w}', pg.evaluate(ROW, '.kpi-head'), [True] * 3)
-            pg.evaluate("() => { kpiView = 'cfg'; return renderKpi(); }"); pg.wait_for_timeout(250); C(E + f'J5 card {w}', pg.evaluate(ROW, '.kc-dzhead:has([data-k=cf-zadd])'), [True] * 3)
+            pg.set_viewport_size({'width': w, 'height': 844}); pg.evaluate("() => { currentLocalUser.role = 'admin'; kpiView = 'all'; return renderKpi(); }"); pg.wait_for_timeout(250); C(E + f'J5 head {w}', pg.evaluate(ROW, '.kpi-head'), [True] * 3)
+            pg.evaluate("() => { currentLocalUser.role = 'head'; /* .954: only the head has the add button */ kpiView = 'cfg'; return renderKpi(); }"); pg.wait_for_timeout(250); C(E + f'J5 card {w}', pg.evaluate(ROW, '.kc-dzhead:has([data-k=cf-zadd])'), [True] * 3)
         pg.set_viewport_size({'width': 1366, 'height': 844}); pg.wait_for_timeout(250); C(E + 'J5 computer', pg.evaluate("() => { const t = document.querySelector('.kc-dzhead:has([data-k=cf-zadd])').innerText; return ['โรคเพิ่มเติมจากเอกสารใหม่', '(นอกจาก 3 โรคหลัก)', 'เพิ่มโรคจากเอกสารใหม่'].map(x => t.includes(x)); }"), [True] * 3)
         pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(250); C(E + 'fits', pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), True); C(E + 'errors', errs, []); br.close()
 if fails: raise SystemExit('FAILED: ' + ', '.join(fails))
