@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # .923 KPI reset page (ward admin only) + owner's decisions of 23 Dec 2026 · Reviewer fixture (fake patients)
 # V1 tab and page only for the admin   V2 suspicious items found, real entries not flagged   V3 nothing cleared without reason and confirmation word, payload carries only ticked items
-# V4 medical-record audit = one period per quarter, one send button   V5 blank stroke values are not counted, missing fields listed   V6 central "sent" locked until every total is filled
+# V4 medical-record audit = one period per quarter, one send button   V5 blank stroke values are not counted, missing fields listed   V6 central "sent" impossible until every total is filled
 # V7 registry values flow into documents, hand-edited rows and deleted rows are left alone
 # Pass = "ALL KPI-923 CASES PASSED"
 import argparse, os, re
@@ -51,7 +51,9 @@ with sync_playwright() as p:
         def lock():
             pg.evaluate("() => { kpiCentralDlg('no', '2569-12'); }"); pg.clock.run_for(600); pg.wait_for_timeout(150)
             r = pg.evaluate("() => { const b = Swal.getConfirmButton(); return [b.disabled, b.textContent.includes('ยังลงยอดไม่ครบ')]; }"); pg.evaluate("() => Swal.close()"); pg.clock.run_for(600); return r
-        C(E + 'V6 locked', lock(), [True, True])
+        C(E + 'V6 locked for admin', [pg.evaluate("() => { currentLocalUser.role = 'admin'; }"), lock()][1], [True, True]); pg.evaluate("() => { currentLocalUser.role = 'head'; }")
+        # .956: the head fills in the missing totals herself; the same button never marks the document as sent
+        C(E + 'V6 head fills first', pg.evaluate("""async () => { const o = kpiCentralFill, S = kpiP1State.submissions, n = __log.length, f = []; kpiP1State.submissions = [{ perm_key: 'no', period_key: '2569-12', status: 'approved', version_no: 1, snapshot_json: {} }]; window.kpiCentralFill = async k => { f.push(k); }; const p = kpiCentralDlg('no', '2569-12'); for (let i = 0; i < 30 && !Swal.isVisible(); i++) await null; const x = Swal.getPopup().textContent, t = x.includes('กรอกให้ครบก่อน') && x.includes('ต้องส่งและอนุมัติใหม่เป็นฉบับที่ 2'); Swal.clickConfirm(); const r = await p; window.kpiCentralFill = o; kpiP1State.submissions = S; return [t, r, f, __log.slice(n).filter(x => x[0] === 'kpi_doc_mark_central_sent').length]; }"""), [True, False, ['no'], 0]); pg.clock.run_for(600)
         pg.evaluate("() => { const r = { nso: {} }; ['med', 'days', 'fall', 'fallGI', 'fallDays', 'fallCatch', 'readm', 'prevDc', 'satScore', 'satFull'].forEach(k => r[k] = 0); KPI_NSO_F.forEach(([k]) => r.nso[k] = 0); kpiDocCloud.P = Object.assign({}, kpiDocCloud.P, { no: { v: 'b', full: true, data: { no: { '2570': { '12': r } } } } }); }")
         C(E + 'V6 open', lock(), [False, False])
         C(E + 'V7', pg.evaluate("""() => { kpiDocYmApply(kpiYm); const st = kpiDocStore(); st.sepsis = {}; const K = '2569-12', n1 = kpiDocSepsisPull(st, false), a1 = st.sepsis[K][0].hcOk; kpiRows[0].hapi.sepsis.hc = 'Y'; const n2 = kpiDocSepsisPull(st, false), a2 = st.sepsis[K][0].hcOk, n3 = kpiDocSepsisPull(st, false);

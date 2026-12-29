@@ -2,7 +2,7 @@
 # .910 KPI-P1 client fixes · Reviewer fixture · calls the real functions of Hospital/index.html (fake data · no network)
 # K1 document keys = owner keys (sepsis · dm · pc · phlebitis)          K2 discharge needs an assessment in every month of stay
 # K3 admit in last N days of month → that month may move to next month   K4 sudden discharge is not exempt
-# K5 buttons: head cannot act for a document that has an owner · owner resubmits after change, after approval only the download (.948) · head approves waiting
+# K5 buttons: head may also submit a document that has an owner (.956) · owner resubmits after change, after approval only the download (.948) · head approves waiting
 # K6 todo shows only fix requests sent to me · no ward-level "แจ้งแก้" button   K7 quick menu actions call real functions
 # K8 settings payload uses real column names                              K9 submit blocked while fix requests open · snapshot has AN
 # Pass = "ALL KPI-P1-910 CASES PASSED" · fail = "K910_FAIL <case> ..." then exit 1
@@ -74,7 +74,7 @@ with sync_playwright() as p:
         def acts(key, sub): return pg.evaluate("([k, s]) => kpiP1WfActs(k, s, kpiCanSee()).map(h => (h.match(/data-k=\"([^\"]+)\"/) || [])[1])", [key, sub])
         a1 = acts('sepsis', None); a2 = acts('sepsis', {'status': 'waiting', 'version_no': 1, 'submitted_by': 'x'}); a3 = acts('mr', None)
         print(f'[{eng}] K5 head owned-draft={a1} owned-waiting={a2} unowned-draft={a3}')
-        if a1: F(f'K5 {eng} head acts on owned doc {a1}')
+        if a1 != ['p1-submit', 'p1-submit-zero']: F(f'K5 {eng} head must be able to submit an owned doc (.956) {a1}')
         if a2 != ['p1-approve', 'p1-reject']: F(f'K5 {eng} head waiting {a2}')
         if 'p1-submit' not in a3: F(f'K5 {eng} head unowned doc {a3}')
         pg.close()
