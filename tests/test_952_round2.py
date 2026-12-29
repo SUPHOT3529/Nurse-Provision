@@ -59,8 +59,8 @@ with sync_playwright() as p:
         for w in (320, 390, 1366):
             pg.set_viewport_size({'width': w, 'height': 844})
             C(E + f'N3 {w}', ev("""async () => { AS('head'); SUB([{ perm_key: 'pi', status: 'waiting' }, { perm_key: 'sepsis', status: 'approved', data_changed_after_approve: true }, { perm_key: 'ic', status: 'sent', data_changed_after_approve: true }, { perm_key: 'dm', status: 'approved' }, { perm_key: 'pc', status: 'rejected' }, { perm_key: 'no', status: 'sent' }]); await CARD('pi');
-              const ch = k => document.querySelector(`.kp1-dcard[data-doc=${k}] .kp1-dcard-top > .kp1-chip`), A = [...document.querySelectorAll('.kp1-dcard-top > .kp1-chip')], S = new Set(A.map(e => { const r = e.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
-              return [TX(ch('sepsis')), TX(ch('ic')), ch('sepsis').classList.contains('c-warn'), TX(ch('dm')), S.size, A.every(e => LN(e) === 1), A.length >= 12, document.documentElement.scrollWidth <= innerWidth + 1]; }"""), ['⚠️ ต้องส่งใหม่', '⚠️ ต้องส่งใหม่', True, '✅ อนุมัติแล้ว', 1, True, True, True]); pg.shot(f'badge{w}')
+              const ch = k => document.querySelector(`.kp1-dcard[data-doc=${k}] .kp1-dcard-top > .kp1-chip`), A = [...document.querySelectorAll('.kp1-dcard-top > .kp1-chip')], N = [], S = new Set(A.map(e => { ONE(e.closest('.kp1-dcard')); N.push(LN(e)); const r = e.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
+              return [TX(ch('sepsis')), TX(ch('ic')), ch('sepsis').classList.contains('c-warn'), TX(ch('dm')), S.size, N.every(x => x === 1) && [...S].every(x => parseInt(x) > 40), A.length >= 12, document.documentElement.scrollWidth <= innerWidth + 1]; }"""), ['⚠️ ต้องส่งใหม่', '⚠️ ต้องส่งใหม่', True, '✅ อนุมัติแล้ว', 1, True, True, True]); pg.shot(f'badge{w}')
         pg.set_viewport_size({'width': 390, 'height': 844})
         C(E + 'N3 note', ev("() => { const b = document.querySelector('.hubn946 [data-v=chg]'); return [TX(b.parentElement).includes('2 ชุด'), LN(b)]; }"), [True, 1])
         # N4
