@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # .924 KPI registry = tracked cases only (owner's decision 23 Dec 2026) · Reviewer fixture (fake patients)
-# W1 HAPI and per-1,000 rates never use the registry as denominator, blank until ward totals are entered   W2 entry form refuses impossible totals and saves to the 'pi' document   W3 only the responsible nurse may enter
+# W1 HAPI and per-1,000 rates never use the registry as denominator, blank until ward totals are entered   W2 entry form refuses impossible totals and saves to the 'pi' document   W3 only the responsible nurse and the head (.956) may enter
 # W4 IC, Nursing Outcome and ward statistics are not filled from the registry   W5 quarterly survey uses the surveyed count
 # W6 old "send to head" button = the approval workflow, hidden for others and once sent   W7 stroke complications left blank are not counted as zero
 # Pass = "ALL KPI-924 CASES PASSED"
@@ -30,7 +30,7 @@ with sync_playwright() as p:
         pg = page('head')
         if not pg: print('K924_FAIL no .924 functions in this build'); fails.append('W0'); break
         C(E + 'W1 blank', pg.evaluate(HAPI), [None, None, None, 1, None, 0, None])
-        C(E + 'W3 head with an owner assigned', pg.evaluate("() => { kpiPiTotEdit(); const t = Swal.getTitle().textContent; Swal.close(); return t; }"), 'ไม่มีสิทธิ์แก้ไข'); pg.clock.run_for(600)
+        C(E + 'W3 admin may not, head may (.956)', pg.evaluate("() => { const u = currentLocalUser, r0 = u.role, o = []; for (const r of ['admin', 'head']) { u.role = r; kpiPiTotEdit(); o.push(Swal.getTitle().textContent.slice(0, 16)); Swal.close(); } u.role = r0; return o; }"), ['ไม่มีสิทธิ์แก้ไข', '✏️ ยอดรวมหอ · มก']); pg.clock.run_for(600)
         C(E + 'W7', pg.evaluate("() => { const c = kpiStrokeCalcRange(kpiRange({ yBE: 2570, m: 1 })); return [[c.pneu, c.cauti, c.pi2, c.fall], kpiGrpStat('_stroke', { yBE: 2570, m: 1 }).rows.filter(x => ['st_4.4', 'st_4.5', 'st_4.7'].includes(x.k)).map(x => x.ok), kpiStrkMiss(kpiRows[3]).slice(-2)]; }"), [[0, None, None, 1], [True, None, False], ['CAUTI', 'แผลกดทับ 2+']])
         C(E + 'W7 no case', pg.evaluate("() => kpiStrokeCalcRange(kpiRange({ yBE: 2569, m: 5 })).pneu"), 0); C(E + 'head errors', pg.errs, []); pg.context.close()
         pg = page('owner'); V = "() => (document.querySelector('.swal2-validation-message') || {}).textContent"
