@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: SUPHOT3529/Hospital
-          ref: 81389498d9803ddb2099a19e6e675398485b8fb7
+          ref: 0aa3152a92fbd78426f92f32a3ff8994e9fae5f4
           path: Hospital
 
       - name: Checkout Hospital-Admin (public main)
@@ -61,7 +61,7 @@ jobs:
           echo "=== Hospital/index.html Fingerprint ==="
           git -C Hospital rev-parse HEAD
           sha256sum Hospital/index.html
-          echo "59a4a5ada0a9f016dbdf111733fe080a27d77e48e0ee058daa56728e55a76360  Hospital/index.html" | sha256sum -c -
+          echo "3f90b27f62c9e8e317c0fd2f50b9785c8021dbba25f5f36d5743a7c76e6fd589  Hospital/index.html" | sha256sum -c -
           grep -n "^const APP_VERSION" Hospital/index.html
           echo "=== Hospital-Admin/index.html Fingerprint ==="
           git -C Hospital-Admin rev-parse HEAD
@@ -101,7 +101,7 @@ jobs:
             echo "=== Hospital/index.html Fingerprint ==="
             git -C Hospital rev-parse HEAD
             sha256sum Hospital/index.html
-          echo "59a4a5ada0a9f016dbdf111733fe080a27d77e48e0ee058daa56728e55a76360  Hospital/index.html" | sha256sum -c -
+          echo "3f90b27f62c9e8e317c0fd2f50b9785c8021dbba25f5f36d5743a7c76e6fd589  Hospital/index.html" | sha256sum -c -
             grep -n "^const APP_VERSION" Hospital/index.html
             echo ""
             bash tests/_run_all.sh
@@ -554,7 +554,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: SUPHOT3529/Hospital
-          ref: 81389498d9803ddb2099a19e6e675398485b8fb7
+          ref: 0aa3152a92fbd78426f92f32a3ff8994e9fae5f4
           path: Hospital
 
       - name: Assemble expected directory layout & print Hospital fingerprint
