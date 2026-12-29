@@ -52,7 +52,7 @@ with sync_playwright() as p:
         for who in ('none', 'owner', 'head'):
             C(E + f'R5 {who}', ev("""async ([w, L]) => { AS(w); __er = []; STUB(true); const o = []; for (const k of L) { const out = []; kpiFsWin = out; let p; try { p = kpiDzPreviewPdf(GV(k)); } finally { kpiFsWin = null; } await p; if (out.length === 1 && /\\.pdf$/.test(out[0].fn) && typeof out[0].html === 'function') o.push(k); } STUB(false); return [o, __er.length, __op > 99]; }""", [who, SEVEN]), [[k for k in SEVEN if may(who, k)], 0, False])
         # R7
-        C(E + 'R7', ev("L => { const o = {}; for (const w of ['admin', 'owner', 'head']) { AS(w); o[w] = L.filter(k => kpiP1Doer(k)); } return o; }", SEVEN), {'admin': [], 'owner': [k for k in SEVEN if k in MINE], 'head': []})
+        C(E + 'R7', ev("L => { const o = {}; for (const w of ['admin', 'owner', 'head']) { AS(w); o[w] = L.filter(k => kpiP1Doer(k)); } return o; }", SEVEN), {'admin': [], 'owner': [k for k in SEVEN if k in MINE], 'head': SEVEN})
         C(E + 'errors', errs, []); br.close()
 if fails: raise SystemExit('FAILED: ' + ', '.join(fails))
 print('ALL KPI-953 CASES PASSED')
