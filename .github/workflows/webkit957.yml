@@ -1,0 +1,66 @@
+name: WebKit shards r957 (temporary branch only)
+
+on:
+  push:
+    branches:
+      - r957
+    paths:
+      - .github/workflows/webkit957.yml
+
+permissions:
+  contents: read
+
+jobs:
+  wk:
+    name: wk ${{ matrix.n }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SUPHOT3529/Hospital
+          ref: r957
+          path: Hospital
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install playwright==1.66.0
+          python -m playwright install --with-deps chromium webkit
+          for f in jszip@3.10.1/dist/jszip.min.js html2canvas@1.4.1/dist/html2canvas.min.js jspdf@4.2.1/dist/jspdf.umd.min.js sweetalert2@11.26.25/dist/sweetalert2.all.min.js xlsx@0.18.5/dist/xlsx.full.min.js; do curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$f" -o "/tmp/${f##*/}"; done
+          sha256sum Hospital/index.html
+      - name: diag
+        if: matrix.n == 0
+        run: |
+          cat > /tmp/i5.py <<'PYEOF'
+          import sys,re
+          s=open('tests/test_933_files.py',encoding='utf-8').read()
+          i=s.index("        for w in (320, 390, 430, 820"); j=s.index('\n',i)
+          probe='''
+                  for w in (390, 820, 1180, 1366):
+                      pg.set_viewport_size({'width': w, 'height': 844}); pg.wait_for_timeout(300)
+                      print(w, pg.evaluate("() => { const BX = document.querySelector('.kp1-fl').closest('.kp1-box'), B = BX.getBoundingClientRect(); return [BX.className,[B.left,B.right,B.bottom], [...document.querySelectorAll('.kp1-fl > *')].map(e => { const r = e.getBoundingClientRect(), b = e.querySelector('b'); return [b.textContent, r.left,r.right,r.top,r.bottom, r.height, b.scrollWidth, b.clientWidth].join(' ') })]; }"), flush=True)
+                  import os; os._exit(0)
+          '''
+          open('tests/zz_i5.py','w',encoding='utf-8').write(s[:j]+probe+s[j:])
+          PYEOF
+          python3 /tmp/i5.py
+          python3 tests/zz_i5.py --html Hospital/index.html --engines webkit || true
+      - name: tests
+        run: |
+          i=0; bad=""
+          for t in test_886_vault_mobile.py test_889_ui_mobile.py test_890_n4_live.py test_891_af01_af02.py test_892_reset_user.py test_910_kpi_p1.py test_911_fest_range.py test_912_fest_cut.py test_913_fest_rate.py test_914_kpi_real.py test_915_kpi_link.py test_917_kpi_central.py test_918_kpi_files.py test_919_kpi_shared.py test_920_kpi_smooth.py test_921_kpi_todo.py test_922_kpi_sim.py test_923_kpi_admin.py test_924_ward_total.py test_925_kpi_required.py test_926_kpi_relay.py test_927_mobile_update.py test_928_admin_roles.py test_929_switches.py test_930_sheet_dialog.py test_931_leak.py test_932_subtabs.py test_933_files.py test_934_person.py test_935_error_banner.py test_936_patients.py test_938_two_roles_no3d.py test_939_smooth.py test_940_kpi_figures.py test_941_send_file.py test_942_keep_input.py test_944_doc_sync.py test_946_layout.py test_946_roles.py test_948_get_file.py test_949_rights.py test_950_admin_view.py test_951_two.py test_951_words.py test_952_labels.py test_952_round2.py test_953_doc_rights.py test_956_head_docs.py test_957_my_cases.py; do
+            if [ $((i % 10)) = ${{ matrix.n }} ]; then
+              if timeout 900 python3 tests/$t --html Hospital/index.html --engines webkit > /tmp/o.log 2>&1; then echo "OK $t"; else echo "BAD $t"; bad="$bad $t"; grep -E "FAIL|Error|expected" -B1 /tmp/o.log | tail -40; fi
+            fi
+            i=$((i+1))
+          done
+          [ -z "$bad" ] || { echo "SUMMARY BAD:$bad"; exit 1; }
+          echo "SUMMARY all passed"
