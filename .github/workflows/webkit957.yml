@@ -64,3 +64,4 @@ jobs:
           done
           [ -z "$bad" ] || { echo "SUMMARY BAD:$bad"; exit 1; }
           echo "SUMMARY all passed"
+# run 32e9b595dc670c5ee1e52b9e00b228254fdc5403
