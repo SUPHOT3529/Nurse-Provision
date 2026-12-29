@@ -29,7 +29,7 @@ with sync_playwright() as p:
                 if k in u: return r.fulfill(status=200, content_type='application/javascript', headers={'access-control-allow-origin': '*'}, body=v)
             r.continue_() if u.startswith(('file:', 'data:', 'blob:')) else r.abort()
         pg.route('**/*', route); pg.goto('file://' + path); pg.wait_for_timeout(1500); ev = pg.evaluate
-        if not ev("() => typeof kpiCanAccessDzDoc === 'function' && typeof kpiP1DocCardHTML === 'function'"): print('K956_FAIL not in this build'); fails.append('H0'); break
+        if not ev("() => typeof kpiCanAccessDzDoc === 'function' && typeof kpiP1DocCardHTML === 'function' && typeof kpiP1Pk === 'function'"): print('K956_FAIL not in this build'); fails.append('H0'); break
         ev(SETUP, ['head', False, {}]); ev(DATA); ev("() => switchTab('kpi')"); pg.wait_for_timeout(300); ev(HELP, MINE); may = lambda w, k: w in ('head', 'admin') or (w == 'owner' and k in MINE); T = 'เปิดเอกสารนี้ไม่ได้'
         ev("""() => { const b = [__n[0]]; window.PUT = (k, st, by, chg) => { kpiP1State.submissions = !st ? [] : [{ perm_key: k, period_key: kpiP1Pk(k, kpiP1PeriodKey(kpiYm)), status: st, version_no: 1, fy_be: 2570, submitted_by: by, data_changed_after_approve: !!chg, snapshot_json: {} }]; };
           window.BT = k => [...document.querySelectorAll(`#kpiWrap .kp1-doc-grid [data-doc="${k}"] [data-k^="p1-"]`)].filter(e => /submit$|approve|reject|sent|get/.test(e.dataset.k)).map(e => e.dataset.k.slice(3) + ':' + e.textContent.replace(/[^ก-๙]/g, '')); window.TXT = k => document.querySelector(`#kpiWrap .kp1-doc-grid [data-doc="${k}"]`).textContent; }""")
