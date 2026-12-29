@@ -10,7 +10,7 @@ ap = argparse.ArgumentParser(); ap.add_argument('--html', required=True); ap.add
 a = ap.parse_args(); path = os.path.abspath(a.html); fails = []; here = os.path.dirname(os.path.abspath(__file__))
 SETUP = re.search(r'SETUP = r"""(.*?)"""', open(os.path.join(here, 'test_915_kpi_link.py'), encoding='utf-8').read(), re.S).group(1)
 SWAL = open('/tmp/sweetalert2.all.min.js', encoding='utf-8').read()
-DATA = r"""async () => { Object.assign(kpiDocOwnersMap, { pi: [__n[0]], _stroke: [__n[0]] }); kpiP1State.loadedAt = 1; kpiP1State.myDriveEmail = 'a@b.co';
+DATA = r"""async () => { Object.assign(kpiDocOwnersMap, { pi: [__n[0]], _stroke: [__n[0]] }); kpiP1State.loadedAt = 1; kpiP1State.subsOk = true; kpiP1State.myDriveEmail = 'a@b.co';
   const P = (id, x) => Object.assign({ id, an: 'AN' + id, hn: 'HN' + id, pt_name: 'ผู้ป่วย' + id, admit_date: '2027-01-02', nurse_id: __n[0], diseases: [], hapi: {}, old_src: 'ไม่มี', new_status: 'ติดตามอยู่' }, x);
   kpiRows = [P('1', { braden: 12, new_status: 'เกิด', new_date: '2027-01-05', new_stage: '2' }), P('2', { braden: 20 }), P('3', { diseases: ['_stroke'], hapi: { stroke: { type: 'Ischemic Stroke (I63)' } } }), P('4', { diseases: ['_stroke'], discharge_date: '2027-01-10', hapi: { stroke: { type: 'Ischemic Stroke (I63)', pneu: 'N', fall: 'Y' } } })];
   kpiDailyOk = true; kpiYm = { yBE: 2570, m: 1 }; await kpiDocCloudLoad(true); }"""
