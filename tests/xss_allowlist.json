@@ -75,11 +75,6 @@
     "reason": "A3 tcXml() L16674 -> pXml() L16663: <w:t xml:space=\"preserve\">${xe(line)}</w:t>"
   },
   {
-    "fn": "kpiDocMrHTML",
-    "expr": "kpiDocAuditorOpts(rec.auditBy || (currentLocalUser && currentLocalUser.name) || '')",
-    "reason": "A1 kpiDocAuditorOpts() L17428: <option value=\"${mEsc(nm)}\">${mEsc(nm)}</option>"
-  },
-  {
     "fn": "kpiDocFilePillHTML",
     "expr": "mk('prev', KPI_DOC_ICONS.eye, `ดูตัวอย่าง (PDF): ${kpiNoExt(cfg.name)}`, cfg.kPrev, cfg.extra)",
     "reason": "A1 mk() L18458: title=\"${mEsc(ttl)}\" aria-label=\"${mEsc(ttl)}\""
