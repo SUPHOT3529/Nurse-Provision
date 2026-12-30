@@ -53,8 +53,8 @@ with sync_playwright() as p:
         for k, w in (('change', 'กดแบ็กอัปอีกครั้ง'), ('nolink', 'ไม่ได้รับลิงก์'), ('old', 'ฐานข้อมูลยังไม่อัปเดต')):
             pg.evaluate("k => { __err = { [k]: 1 }; }", k); r, t = archive(); C(E + f'F2 {k}', [r[1], w in t], [[], True])
         pg.evaluate("() => { __err = {}; window.__o = __sig; __sig = fy => Object.assign(__o(fy), { days: 1101 }); }"); r, t = archive(); C(E + 'F2 missing rows', [r, 'ไม่ครบ' in t], [[[], []], True])
-        pg.evaluate("() => { kpiP1State.spYearly = [{ fy_be: 2566, metrics_json: { archived: true, archive_drive_url: 'u' } }, { fy_be: 2567, metrics_json: { archived: true, archive_drive_url: 'u', archive: { sig: 'x' } } }]; window.__a = kpiSpPurgeOldData(); }"); pg.clock.run_for(600)
-        C(E + 'F3', pg.evaluate("() => [...document.querySelectorAll('#sp_prg_fy option')].map(o => o.value)"), ['2567']); swals(pg)
+        pg.evaluate("() => { kpiP1State.spYearly = [{ fy_be: 2566, metrics_json: { archived: true, archive_drive_url: 'u' } }, { fy_be: 2567, metrics_json: { archived: true, archive_drive_url: 'u', archive: { sig: 'x' } } }]; window.__cu = currentLocalUser; currentLocalUser = { id: 'u-a', role: 'admin', nurseId: null, active: true, username: 'a' }; window.__a = kpiSpPurgeOldData(); }"); pg.clock.run_for(600)
+        C(E + 'F3', pg.evaluate("() => [...document.querySelectorAll('#sp_prg_fy option')].map(o => o.value)"), ['2567']); swals(pg); pg.evaluate("() => { currentLocalUser = __cu; }")
         pg.evaluate("() => { window.__arc = 0; kpiDocCloud = { mode: '', key: '', P: {}, at: Date.now(), busy: null }; }")
         # F4
         coc = 'ส่งต่อเยี่ยมบ้าน (COC)'
