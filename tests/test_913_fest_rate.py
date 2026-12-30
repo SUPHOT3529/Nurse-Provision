@@ -36,11 +36,11 @@ with sync_playwright() as p:
           const c = R.filter(r => r.querySelector('.ot-fest-c')).map(r => cells(r).slice(-2).map(x => num(x.textContent)));
           const last = cells(R[R.length - 1]), span = r => cells(r).reduce((a, x) => a + x.colSpan, 0);
           return { per: c.map(x => x[0]), sum: c.reduce((a, x) => a + x[1], 0), grand: last.slice(-2).map(x => num(x.textContent)), cols: span(R[R.length - 1]) === span(R.find(r => r.querySelector('.ot-fest-c'))) }; }""")
-        C(E + 'R4 per person', t['per'], [5200, 3900, 3900, 3120, 2340]); C(E + 'R4 grand total', [t['grand'], t['cols']], [[18460, t['sum']], True])
+        C(E + 'R4 per person', t['per'], [0, 3900, 3900, 3120, 2340]); C(E + 'R4 grand total', [t['grand'], t['cols']], [[13260, t['sum']], True])
         C(E + 'R5', pg.evaluate("""async () => { const o = {}; for (const g of ['jad', 'nong']) { const seen = []; const f = CanvasRenderingContext2D.prototype.fillText;
           CanvasRenderingContext2D.prototype.fillText = function (s) { seen.push(String(s)); return f.apply(this, arguments); };
           schedGroupOverride = g; try { await drawScheduleFormCanvas({ ot: true, pay: true, fest: true }); } finally { schedGroupOverride = null; CanvasRenderingContext2D.prototype.fillText = f; }
-          o[g] = ['1300', '1040', '780', '3,120.00', '2,340.00', '5,460.00', '13,000.00'].filter(x => seen.includes(x)); } return o; }"""), {'jad': ['1300', '13,000.00'], 'nong': ['1040', '780', '3,120.00', '2,340.00', '5,460.00']})
+          o[g] = ['1300', '1040', '780', '3,120.00', '2,340.00', '5,460.00', '7,800.00'].filter(x => seen.includes(x)); } return o; }"""), {'jad': ['1300', '7,800.00'], 'nong': ['1040', '780', '3,120.00', '2,340.00', '5,460.00']})
         C(E + 'R6', pg.evaluate("""() => { state.month = 2; renderOT(); const R = [...document.querySelectorAll('#otTable tbody tr')], sp = r => [...r.cells].reduce((a, x) => a + x.colSpan, 0);
           return [document.querySelectorAll('.ot-fest-c').length, sp(R[R.length - 1]) === sp(R[1])]; }"""), [0, True])
         C(E + 'errors', errs, []); br.close()

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # .912 cut บ / ด of a festival day from festival OT · Reviewer fixture (fake data · no network)
-# C1 no cut = same as .911   C2 cut บ → no festival pay, back to normal บ/ด pay, may be red again   C3 cut ด   C4 cut both: head ช still paid
+# C1 no cut = same as .911   C2 cut บ → no festival pay, back to normal บ/ด pay, may be red again   C3 cut ด   C4 cut both: nobody is paid (.961: the head follows the nurses' rule, only บ/ด)
 # C5 settings screen: tap → save → stored → reopen keeps → tap back clears   C6 removing the day drops its cut   C7 Request Day settings save keeps it
 # C9 table fits its card on 360–1366 px (widest font)   C8 every other day untouched
 # Pass = "ALL FEST-912 CASES PASSED"
@@ -28,10 +28,10 @@ with sync_playwright() as p:
           state.schedule[k(__rn.id, 1)] = 'ช'; state.schedule[k(__rn.id, 2)] = 'บ'; state.schedule[k(__rn.id, 3)] = 'ด'; state.schedule[k(__rn.id, 10)] = 'บ';
           state.schedule[k(__hd.id, 1)] = 'ช'; state.schedule[k(__hd.id, 2)] = 'ชบ'; }""")
         E = f'[{eng}] '
-        C(E + 'C1', pg.evaluate(SET, None), {'rn': [2, '|บ|ด', 2, 1, True, True, False], 'hd': [2, 'ช|ช|', 0, 0, False, False, True]})
-        C(E + 'C2', pg.evaluate(SET, {'2027-01-02': 'บ'}), {'rn': [1, '||ด', 1, 2, False, True, False], 'hd': [2, 'ช|ช|', 0, 0, False, False, True]})
-        C(E + 'C3', pg.evaluate(SET, {'2027-01-03': 'ด'}), {'rn': [1, '|บ|', 1, 2, True, False, False], 'hd': [2, 'ช|ช|', 0, 0, False, False, True]})
-        C(E + 'C4', pg.evaluate(SET, {'2027-01-02': 'บด', '2027-01-03': 'บด'}), {'rn': [0, '||', 0, 3, False, False, False], 'hd': [2, 'ช|ช|', 0, 0, False, False, True]})
+        C(E + 'C1', pg.evaluate(SET, None), {'rn': [2, '|บ|ด', 2, 1, True, True, False], 'hd': [1, '|บ|', 1, 0, True, True, False]})
+        C(E + 'C2', pg.evaluate(SET, {'2027-01-02': 'บ'}), {'rn': [1, '||ด', 1, 2, False, True, False], 'hd': [0, '||', 0, 0, False, True, False]})
+        C(E + 'C3', pg.evaluate(SET, {'2027-01-03': 'ด'}), {'rn': [1, '|บ|', 1, 2, True, False, False], 'hd': [1, '|บ|', 1, 0, True, False, False]})
+        C(E + 'C4', pg.evaluate(SET, {'2027-01-02': 'บด', '2027-01-03': 'บด'}), {'rn': [0, '||', 0, 3, False, False, False], 'hd': [0, '||', 0, 0, False, False, False]})
         pg.evaluate("() => { state.requestWindow.festDays = {}; switchTab('requests'); drFestStats(2570, 'ny'); drFestCfgToggle(); }"); pg.clock.run_for(1000)
         B = lambda iso, s: pg.locator(f'.fc-c[data-ev-click-0="{iso}"][data-ev-click-1="{s}"]')
         def tap(l): l.scroll_into_view_if_needed(); l.click(); pg.clock.run_for(400)
