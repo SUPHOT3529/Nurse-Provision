@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # .960 document data reaches open KPI pages by itself; draft and work files always shown; menu name of the head nurse · Reviewer fixture (fake patients, nothing leaves the page)
 # U1 an owner saves a past month elsewhere: the open form and the open overview change without a click   U2 nothing changed = nothing redrawn   U3 a person who is typing is not disturbed, the new data comes after leaving the field
-# U4 other menu or hidden page = no reading   U5 yearly figures changed elsewhere = one reload, not one per round   U6 live signal lost = the patient list is asked for changes only (count and last time), reloaded once per change and once when the signal is back, never while typing
+# U4 other menu or hidden page = no reading (hidden: the dashboard groups stop rotating too, .962)   U5 yearly figures changed elsewhere = one reload, not one per round   U6 live signal lost = the patient list is asked for changes only (count and last time), reloaded once per change and once when the signal is back, never while typing
 # F1 draft and work files visible at once, each with an open button, nothing wider than the panel (computer and phone)   F2 no file yet / still reading = said in words   F3 a nurse without rights sees no files
 # M1 menu, page title and guide say "บัญชีผู้ใช้งาน" for the head nurse; the admin's menu keeps its name
 # Pass = "ALL KPI-960 CASES PASSED"
@@ -36,15 +36,22 @@ with sync_playwright() as p:
         pg.route('**/*', route); pg.goto('file://' + path); pg.wait_for_timeout(1500); ev = pg.evaluate
         if not ev("() => typeof kpiLiveTick === 'function' && !!window.gx"): print('K960_FAIL not in this build'); fails.append('U0'); break
         ev(SETUP, ['head', False, {}]); ev(DATA); ev("() => switchTab('kpi')"); pg.wait_for_timeout(300); ev(HELP, ['pi', 'dm', 'sepsis']); ev(JS); ev("() => AS('head')")
-        half = lambda: (pg.clock.fast_forward(31000), pg.wait_for_timeout(500)); has = lambda *w: [x in ev("() => SEEN()") for x in w]
+        half = lambda use='Date.now()': (ev('() => { kpiUseAt = ' + use + '; }'), pg.clock.fast_forward(31000), pg.wait_for_timeout(500)); has = lambda *w: [x in ev("() => SEEN()") for x in w]
+        def settle():   # .962: a slow computer may still be drawing the step before; count only after 1.8 s without a read or a redraw (at most 20 s)
+            q = lambda: ev("() => { const c = document.querySelector('#kpiWrap').firstElementChild, k = !!(c && c._st); if (c) c._st = 1; return [GET(), k, !!kpiBusy]; }")
+            last, ok = None, 0
+            for _ in range(66):
+                x = q(); ok = ok + 1 if x[1] and not x[2] and x[0] == last else 0; last = x[0]
+                if ok >= 6: return
+                pg.wait_for_timeout(300)
         ev("async () => { OWNER(411, 511); await kpiDocCloudLoad(true); await FORM(); }"); C(E + 'U1 start', has('411', '422'), [True, False])
         ev("() => OWNER(422, 522)"); half(); C(E + 'U1 form of a past month', has('411', '422'), [False, True])
         ev("() => DASH()"); C(E + 'U1 overview start', has('วันนอนหอ 1266', 'วันนอนหอ 1299'), [True, False]); ev("() => OWNER(433, 533)"); half(); C(E + 'U1 overview of a past month', has('วันนอนหอ 1266', 'วันนอนหอ 1299'), [False, True])
-        n = ev("() => { document.querySelector('#kpiWrap').firstElementChild._keep = 1; return GET(); }"); half(); C(E + 'U2', [ev("() => GET()") > n, ev("() => document.querySelector('#kpiWrap').firstElementChild._keep")], [True, 1])
+        settle(); n = ev("() => { document.querySelector('#kpiWrap').firstElementChild._keep = 1; return GET(); }"); half(); C(E + 'U2', [ev("() => GET()") > n, ev("() => document.querySelector('#kpiWrap').firstElementChild._keep")], [True, 1])
         ev("async () => { await FORM(); const i = [...document.querySelectorAll('#kpiWrap input')].find(e => e.type !== 'hidden' && !e.disabled && !e.readOnly && e.offsetWidth); window.IN = i; i.focus(); i.value = '7'; OWNER(444, 544); }"); half(); half()
         C(E + 'U3 typing', ev("() => [IN.isConnected, document.activeElement === IN, IN.value]"), [True, True, '7']); ev("() => IN.blur()"); pg.clock.fast_forward(3000); pg.wait_for_timeout(600); C(E + 'U3 after typing', has('444'), [True])
-        ev("async () => { switchTab('dashboard'); await W(200); }"); n = ev("() => GET()"); half(); C(E + 'U4 other menu', ev("() => GET()") - n, 0)
-        ev("async () => { switchTab('kpi'); await W(300); await DASH(); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); }"); n = ev("() => GET()"); half(); C(E + 'U4 hidden', ev("() => GET()") - n, 0); ev("() => { delete document.hidden; }")
+        ev("async () => { switchTab('dashboard'); await W(200); }"); settle(); n = ev("() => GET()"); half(); C(E + 'U4 other menu', ev("() => GET()") - n, 0)
+        ev("async () => { switchTab('kpi'); await W(300); await DASH(); }"); settle(); n = ev("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); return GET(); }"); half('0'); half('0'); C(E + 'U4 hidden', ev("() => GET()") - n, 0); ev("() => { delete document.hidden; }")
         C(E + 'U5', ev("""async () => { const S = supabaseClient, f = S.from, k0 = kpiP1SyncCloud, R = []; let n = 0, at = 'a', give = true; S.from = t => { if (t !== 'kpi_service_profile_yearly') return f(t); const r = Promise.resolve({ data: [{ fy_be: 2570, updated_at: at }], error: null }), o = { select: () => o, eq: () => o, order: () => o, then: r.then.bind(r) }; return o; };
           kpiP1SyncCloud = async f => { if (!f) return; n++; if (give) kpiP1State.spYearly = [{ fy_be: 2570, updated_at: at }]; }; kpiP1State.spYearly = [{ fy_be: 2570, updated_at: 'a' }]; await kpiLiveTick(); R.push(n); at = 'b'; await kpiLiveTick(); await kpiLiveTick(); R.push(n); at = 'c'; give = false; for (let i = 0; i < 4; i++) await kpiLiveTick(); R.push(n); S.from = f; kpiP1SyncCloud = k0; return R; }"""), [0, 1, 2])
         # U6 live signal of the patient list lost

@@ -4,6 +4,7 @@
 # S3 trend chart drawn to the size of its box, texts not smaller than 11 px, nothing outside the box; both tabs; follows a new window size   S4 numbers in both charts = the numbers the program calculated
 # S5 no missed target / no data: a message instead of an empty box   S6 below 1200 px the order stays as before; crossing 1200 px puts the boxes in the right place
 # S7 patient form: discharge date and reason are level, also with a date filled in; the B.E. date does not cover the label   S8 the browser notice "ResizeObserver loop" gives no red bar, a real error still does
+# S9 (.962) wider letters, as Safari draws them: the labels at the left of both charts are still complete
 # Pass = "ALL KPI-961S CASES PASSED"
 import argparse, os, re
 from playwright.sync_api import sync_playwright
@@ -54,6 +55,12 @@ with sync_playwright() as p:
                 ev("TAB(0)")
         if ev("PLACE()") == NEW:
             size(1500, 850); C(E + 'S3 chart after a new window size', ev("CHART()"), []); C(E + 'S4 numbers after a new window size', ev("NUM(0)"), True)
+            ev("() => { const s = document.createElement('style'); s.id = 'wide9'; s.textContent = ':root:root:root.gx #kpiWrap .gx-dash .gx-tt svg.gx-w text { letter-spacing:1.5px !important; }'; document.head.append(s); }")
+            for w, h in ((1200, 800), (1440, 900), (1920, 1080)):
+                size(w, h); ev("SHOW")
+                for i in (0, 1): ev("i => TAB(i)", i); C(f'{E}S9 {w} wide letters {i}', ev("CHART()"), []); C(f'{E}S9 {w} numbers {i}', ev("i => NUM(i)", i), True)
+                ev("TAB(0)")
+            ev("() => document.getElementById('wide9').remove()"); size(1500, 850); ev("SHOW")
             ev("async () => { kpiRows = []; await SHOW(); }"); C(E + 'S5 no data', ev("() => [/\\S/.test(q('.gx-fail .kg-fl').textContent), q('.gx-fail').classList.contains('none'), /ยังไม่มีข้อมูล/.test(q('.gx-tb-t').textContent), PLACE()]"), [True, True, True, NEW]); ev("async () => { kpiRows = ROWS; await SHOW(); }")
             for w, h, x in ((820, 1180, OLD), (390, 844, OLD), (1440, 900, NEW)): size(w, h); C(f'{E}S6 window changed to {w}', ev("PLACE()"), x); C(f'{E}S6 {w} not wider than the screen', ev("document.documentElement.scrollWidth <= innerWidth + 1"), True)
         ev("w => AS(w)", 'head')
