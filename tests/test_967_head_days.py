@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# .967: the head nurse records a swap of several days in one go · Reviewer fixture, nothing leaves the page
+# D1 mode choice: one day is the start and unchanged, none when an old entry is edited   D2 calendar takes several days, both people's shifts shown, a used day cannot be taken twice, months can be changed
+# D3 with a receiver every new day starts swapped; own choice is kept until person or date changes   D4 save: one call per day, table 2 changes after each call, unchanged days are left out, months may differ
+# D5 blocked: no reason, same person and day twice, night to morning, nothing changed   D6 a failure half way keeps the rest on the form and says what was saved   D7 without a receiver, and one person on two days
+# D8 back to one day asks first   D9 pressing save twice or editing while saving does nothing   D10 fits 320-1396, light and dark   D11 names are escaped
+# Pass = "ALL HEADDAYS-967 CASES PASSED"
+import argparse, os, re
+from playwright.sync_api import sync_playwright
+ap = argparse.ArgumentParser(); ap.add_argument('--html', required=True); ap.add_argument('--engines', default='chromium'); ap.add_argument('--shots', default='')
+a = ap.parse_args(); path = os.path.abspath(a.html); fails = []; here = os.path.dirname(os.path.abspath(__file__))
+rd = lambda f, n: re.search(n + r' = r"""(.*?)"""', open(os.path.join(here, f), encoding='utf-8').read(), re.S).group(1)
+SETUP = rd('test_915_kpi_link.py', 'SETUP'); SWAL = open('/tmp/sweetalert2.all.min.js', encoding='utf-8').read()
+def C(n, got, exp):
+    print(f'{n} {got}')
+    if got != exp: fails.append(n); print(f'T967_FAIL {n} expected {exp}')
+HELP = r"""() => { const N = state.nurses.filter(x => x.active && !isHeadRole(x) && grpKey(x) === 'jad').slice(0, 3); window.A = N[0].id; window.B = N[1].id; window.K = N[2].id; N[0].name = 'นางสาวเอ<img src=x onerror="window.__x=1"> ใจดี';
+  currentLocalUser = { id: 'h', role: 'head', username: 'h', displayName: 'หัวหน้า', active: true, nurseId: null };
+  window.PUT = (id, m, L) => Object.entries(L).forEach(([d, c]) => drWithMonth(2570, m, () => setShift(id, +d, c || null)));
+  window.GET = (id, m, ds) => ds.map(d => swCode(2570, m, id, d) || '-').join(' ');
+  window.RESET = () => { [1, 2].forEach(m => [A, B, K].forEach(id => { for (let d = 1; d <= 28; d++) drWithMonth(2570, m, () => setShift(id, d, null)); })); PUT(A, 1, { 5: 'ช', 8: 'X', 12: 'บ', 15: 'ด' }); PUT(B, 1, { 5: 'X', 8: 'ช', 12: 'ช', 16: 'ช' }); PUT(A, 2, { 3: 'บ' }); PUT(B, 2, { 3: 'X' }); CALLS = []; FAIL = 0; };
+  window.CALLS = []; window.FAIL = 0; window.SLOW = 0; const o = Object.assign({}, supabaseClient || {}); supabaseClient = Object.assign(o, { rpc: async (f, x) => { if (f !== 'swap_head_log') return { data: [], error: null }; if (SLOW) await new Promise(r => setTimeout(r, SLOW)); CALLS.push([x.p, GET(A, 1, [5, 8]), GET(B, 1, [5, 8])]); if (FAIL && CALLS.length === FAIL) return { data: null, error: { message: 'Failed to fetch' } }; return { data: { ok: true, id: CALLS.length }, error: null }; } });
+  swLoad = async () => {}; window.MSG = []; const F = Swal.fire.bind(Swal); Swal.fire = x => { if (!['info', 'error', 'success'].includes(x && x.icon)) return F(x); MSG.push(x.icon === 'info' ? x.title : x.title + ' | ' + String(x.html || '').replace(/<(?!img)[^>]+>/g, ' ')); return Promise.resolve({}); };
+  window.CL = async q => { await W(0); const e = document.querySelector(q); if (!e) throw new Error('no ' + q); e.click(); }; window.W = ms => new Promise(r => setTimeout(r, ms || 30));
+  window.SEL = async (q, v) => { await W(0); const e = document.querySelector(q); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); };
+  window.OPEN = async (b) => { MSG = []; Swal.close(); swHl = null; await swHeadLog(); await CL('.hlm-m button:nth-child(2)'); await SEL('.hl3-c.a select', A); if (b !== '') await SEL('.hl3-c.b select', b || B); };
+  window.DAYS = async (...L) => { await CL('.hlm-add'); await W(250); for (const iso of L) { for (let i = 0; i < 24 && !document.querySelector(`.hlc-d[data-iso="${iso}"]`); i++) { const f = document.querySelector('.hlc-d').dataset.iso; await CL(`.hlc-n[data-k="${iso > f ? 1 : -1}"]`); } await CL(`.hlc-d[data-iso="${iso}"]`); } await CL('.hlm-ok'); await W(250); };
+  window.ROWS = () => swHl.rows.map(r => [r.iso.slice(5), r.code, r.rIso.slice(5), r.rCode].join(' ')); window.WHY = async () => CL('.swh-chip'); window.BTN = () => { const e = document.querySelector('.hl2-b.save'); return [e.disabled, e.textContent]; }; window.SAVE = async ms => { await CL('.hl2-b.save'); await W(ms || 120); }; }"""
+with sync_playwright() as p:
+    for eng in [e.strip() for e in a.engines.split(',') if e.strip()]:
+        br = getattr(p, eng).launch(); E = f'[{eng}] '
+        cx = br.new_context(viewport={'width': 1366, 'height': 768}, timezone_id='Asia/Bangkok'); pg = cx.new_page(); pg.clock.install(time='2027-01-02T10:00:00+07:00'); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.route('**/*', lambda r: r.fulfill(status=200, content_type='application/javascript', headers={'access-control-allow-origin': '*'}, body=SWAL) if 'sweetalert2' in r.request.url else r.continue_() if r.request.url.startswith(('file:', 'data:', 'blob:', 'about:')) else r.abort())
+        pg.goto('file://' + path); pg.wait_for_timeout(1500); ev = pg.evaluate
+        if not ev("() => typeof swHlMode === 'function'"): print('T967_FAIL not in this build'); fails.append('D0'); br.close(); continue
+        ev(SETUP, ['head', False, {}]); ev(HELP); ev("() => { state.year = 2570; state.month = 1; RESET(); switchTab('swaps'); }"); pg.wait_for_timeout(300)
+        # D1
+        C(E + 'D1 starts at one day', ev("async () => { await swHeadLog(); return [swHl.rows == null, document.querySelector('.hlm-m .on').textContent, !!document.querySelector('.hl3-st'), document.querySelectorAll('.hl3-body').length, !!document.querySelector('.hlm')]; }"), [True, 'วันเดียว', True, 2, False])
+        C(E + 'D1 one day saves as before', ev("async () => { await SEL('.hl3-c.a select', A); swHlSet('iso', '2027-01-05'); await SEL('.hl3-c.b select', B); swHlSet('rIso', '2027-01-05'); await CL('.hl2-sw'); await WHY(); await SAVE(); return [CALLS.length, CALLS[0][0].req_to, CALLS[0][0].rcv_to, GET(A, 1, [5]), GET(B, 1, [5]), swHl]; }"), [1, 'X', 'ช', 'X', 'ช', None])
+        C(E + 'D1 edit has no mode', ev("async () => { RESET(); await swHeadLog({ row: { id: 5, kind: 'head', status: 'approved', req_nid: A, req_name: 'a', req_date: '2027-01-05', req_from: 'X', req_to: 'ช', note: 'x', created_at: '2027-01-01T00:00:00Z' } }); swHlMode('m'); return [!!document.querySelector('.hlm-m'), swHl.rows == null]; }"), [False, True])
+        # D2
+        C(E + 'D2 empty form', ev("async () => { await OPEN(); return [ROWS(), BTN()]; }"), [[], [True, 'บันทึกเลือกวันที่จะแลกก่อน']])
+        C(E + 'D2 calendar', ev("async () => { await CL('.hlm-add'); await W(250); const q = i => document.querySelector(`.hlc-d[data-iso=\"${i}\"]`), a = [...q('2027-01-05').querySelectorAll('span')].map(x => x.textContent), ok = document.querySelector('.hlm-ok').disabled; q('2027-01-05').click(); q('2027-01-05').click(); q('2027-01-05').click(); const n = document.querySelector('.hlm-ok').textContent; await CL('.hlc-n[data-k=\"-1\"]'); const m = document.querySelector('.hlc-h b').textContent; await CL('.hlc-n[data-k=\"1\"]'); const keep = q('2027-01-05').classList.contains('on'); await CL('.hlm-ok'); await W(250); await CL('.hlm-add'); await W(250); const u = q('2027-01-05').disabled; Swal.close(); return [a, ok, n, m, keep, u, ROWS()]; }"), [['ช', 'X'], True, 'ใช้ 1 วันนี้', 'ธันวาคม 2569', True, True, ['01-05 X 01-05 ช']])
+        # D3
+        C(E + 'D3 starts swapped, in date order', ev("async () => { await OPEN(); await DAYS('2027-02-03', '2027-01-12', '2027-01-05'); return ROWS(); }"), ['01-05 X 01-05 ช', '01-12 ช 01-12 บ', '02-03 X 02-03 บ'])
+        C(E + 'D3 own choice', ev("async () => { await SEL('.hlm-r:nth-of-type(3) .hlm-s.a select', 'ชบ'); const x = ROWS()[1]; swHlRowSet(1, 'rIso', '2027-01-16'); const y = ROWS()[1]; await SEL('.hlm-r:nth-of-type(3) .hlm-s.a select', 'ป'); await CL('.hl2-sw'); return [x, y, ROWS()[1]]; }"), ['01-12 ชบ 01-12 บ', '01-12 ช 01-16 บ', '01-12 ช 01-16 บ'])
+        C(E + 'D3 other receiver', ev("async () => { await SEL('.hl3-c.b select', K); const x = ROWS(); await SEL('.hl3-c.b select', ''); return [x, ROWS().map(r => r.split(' ')[1]), document.querySelectorAll('.hlm-s.b').length, BTN()]; }"), [['01-05 X 01-05 ช', '01-12 X 01-16 บ', '02-03 X 02-03 บ'], ['ช', 'บ', 'บ'], 0, [True, 'บันทึกเลือกเวรใหม่ให้ต่างจากเวรเดิมก่อน']])
+        C(E + 'D3 one date follows, delete', ev("async () => { await OPEN(); await DAYS('2027-01-05', '2027-01-08'); swHlRowSet(0, 'iso', '2027-01-12'); const x = ROWS(); await CL('.hlm-x'); return [x, ROWS()]; }"), [['01-12 ช 01-12 บ', '01-08 ช 01-08 X'], ['01-08 ช 01-08 X']])
+        # D4
+        C(E + 'D4 save', ev("""async () => { RESET(); await OPEN(); await DAYS('2027-01-05', '2027-01-08', '2027-01-20', '2027-02-03'); const b = BTN(); await WHY(); await SAVE(); return [b, CALLS.map(c => [c[0].req_nid === A, c[0].req_date, c[0].req_from, c[0].req_to, c[0].rcv_nid === B, c[0].rcv_date, c[0].rcv_from, c[0].rcv_to, c[0].note, !!c[0].sign, c[0].name].join()), CALLS.map(c => c[1] + ' / ' + c[2]), GET(A, 1, [5, 8, 20]), GET(B, 1, [5, 8, 20]), GET(A, 2, [3]), GET(B, 2, [3]), state.month, swHl, MSG[0].split(' | ')[0]]; }"""),
+          [[False, 'บันทึก 3 รายการเปลี่ยนตาราง 2 ทันที · อีก 1 รายการเวรไม่เปลี่ยน ไม่บันทึก'], [f'true,{d},{f},{t},true,{d},{g},{u},อัตรากำลังเกิน,true,หัวหน้า' for d, f, t, g, u in (('2027-01-05', 'ช', 'X', 'X', 'ช'), ('2027-01-08', 'X', 'ช', 'ช', 'X'), ('2027-02-03', 'บ', 'X', 'X', 'บ'))], ['ช X / X ช', 'X X / ช ช', 'X ช / ช X'], 'X ช -', 'ช X -', 'X', 'บ', 1, None, 'บันทึกแล้ว 3 รายการ'])
+        # D5
+        C(E + 'D5 reason', ev("async () => { RESET(); await OPEN(); await DAYS('2027-01-05'); await SAVE(); return [CALLS.length, MSG, !!document.querySelector('.need946'), ROWS().length]; }"), [0, ['เลือกเหตุผลก่อนบันทึก'], True, 1])
+        C(E + 'D5 same day twice', ev("async () => { await OPEN(); await DAYS('2027-01-05', '2027-01-12'); swHlRowSet(1, 'rIso', '2027-01-05'); await SEL('.hlm-r:nth-of-type(3) .hlm-s.a select', 'ป'); const b = BTN(); await WHY(); await swHlSave(); return [b[0], /5 ม\\.ค\\..*ซ้ำกัน/.test(b[1]), CALLS.length]; }"), [True, True, 0])
+        C(E + 'D5 night to morning over two entries', ev("async () => { RESET(); PUT(B, 1, { 5: 'ด' }); PUT(A, 1, { 5: 'X', 6: 'X' }); PUT(B, 1, { 6: 'ช' }); await OPEN(); await DAYS('2027-01-05', '2027-01-06'); await WHY(); MSG = []; await SAVE(); return [CALLS.length, MSG[0].startsWith('บันทึกไม่ได้ — ผิดกฎ ด → ช'), GET(A, 1, [5, 6]), ROWS().length]; }"), [0, True, 'X X', 2])
+        C(E + 'D5 past month asks', ev("async () => { RESET(); let n = 0; const o = Swal.fire; await OPEN(); await DAYS('2026-12-20', '2027-01-05'); await SEL('.hlm-r:nth-of-type(2) .hlm-s.a select', 'ป'); await WHY(); Swal.fire = async x => { n += /ย้อนหลัง/.test(x.title); return { isConfirmed: false }; }; await SAVE(); Swal.fire = o; return [n, CALLS.length, ROWS().length, !!swHl.busy]; }"), [1, 0, 2, False])
+        # D6
+        C(E + 'D6 fails half way', ev("async () => { RESET(); await OPEN(); await DAYS('2027-01-05', '2027-01-08', '2027-02-03'); await WHY(); FAIL = 2; MSG = []; await SAVE(); const x = [ROWS(), GET(A, 1, [5, 8]), GET(B, 1, [5, 8]), MSG[0].split(' | ')[0], /5 ม\\.ค\\./.test(MSG[0]), !!swHl.busy, BTN()[0], swHl.note]; FAIL = 0; await SAVE(); return [x, CALLS.length, GET(A, 1, [5, 8]), GET(A, 2, [3]), swHl]; }"), [[['01-08 ช 01-08 X', '02-03 X 02-03 บ'], 'X X', 'ช ช', 'บันทึกได้ 1 จาก 3 รายการ', True, False, False, 'อัตรากำลังเกิน'], 4, 'X ช', 'X', None])
+        C(E + 'D6 fails at once', ev("async () => { RESET(); await OPEN(); await DAYS('2027-01-05', '2027-01-08'); await WHY(); FAIL = 1; MSG = []; await SAVE(); return [ROWS().length, GET(A, 1, [5, 8]), MSG[0].split(' | ')[0]]; }"), [2, 'ช X', 'บันทึกไม่สำเร็จ'])
+        # D7
+        C(E + 'D7 no receiver', ev("async () => { RESET(); await OPEN(''); await DAYS('2027-01-05', '2027-01-12'); await SEL('.hlm-r:nth-of-type(2) select', 'X'); await SEL('.hlm-r:nth-of-type(3) select', 'X'); await WHY(); await SAVE(); return [CALLS.map(c => [c[0].req_date, c[0].req_to, 'rcv_nid' in c[0]].join()), GET(A, 1, [5, 12])]; }"), [['2027-01-05,X,false', '2027-01-12,X,false'], 'X X'])
+        C(E + 'D7 one person two days', ev("async () => { RESET(); await OPEN(A); await DAYS('2027-01-05'); const x = BTN()[0]; swHlRowSet(0, 'rIso', '2027-01-08'); await WHY(); await SAVE(); return [x, GET(A, 1, [5, 8]), CALLS.length]; }"), [True, 'X ช', 1])
+        # D8
+        C(E + 'D8 back to one day', ev("async () => { RESET(); await OPEN(); await DAYS('2027-01-05', '2027-01-08'); let ans = false, n = 0; const o = Swal.fire; Swal.fire = async x => { n++; return { isConfirmed: ans }; }; await CL('.hlm-m button'); await W(); const a = ROWS().length; ans = true; await CL('.hlm-m button'); await W(); Swal.fire = o; const b = [swHl.rows, swHl.iso, swHl.code, swHl.rCode]; await CL('.hlm-m button:nth-child(2)'); return [a, n, b, ROWS()]; }"), [2, 2, [None, '2027-01-05', 'X', 'ช'], ['01-05 X 01-05 ช']])
+        # D9
+        C(E + 'D9 while saving', ev("async () => { RESET(); await OPEN(); await DAYS('2027-01-05', '2027-01-08'); await WHY(); SLOW = 150; const p1 = swHlSave(), p2 = swHlSave(); await W(60); const b = BTN(); swHlRowDel(0); swHlSet('nid', K); swHlBack(); swHlMode('1'); const s = [swHl.nid === A, ROWS().length]; await p1; await p2; SLOW = 0; return [b[0], b[1].startsWith('กำลังบันทึก'), s, CALLS.length, GET(A, 1, [5, 8])]; }"), [True, True, [True, 2], 2, 'X ช'])
+        # D10
+        ev("async () => { RESET(); await OPEN(); await DAYS('2027-01-05', '2027-01-08', '2027-01-12'); }")
+        for w in (320, 390, 768, 1024, 1366, 1396):
+            pg.set_viewport_size({'width': w, 'height': 844}); pg.wait_for_timeout(150)
+            for dk in (False, True):
+                ev("d => document.documentElement.classList.toggle('dk', d)", dk)
+                if a.shots and w in (390, 768, 1366): pg.screenshot(path=os.path.join(a.shots, f'hd_{w}_{int(dk)}.png'), full_page=True)
+            C(E + f'D10 {w}', ev("""() => { const C = document.querySelector('.hl2-card').getBoundingClientRect(), T = [...document.querySelectorAll('.hlm button, .hlm select, .hlm-m button')]; return [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.hlm *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > C.right + 1 || r.left < C.left - 1); }).length, T.filter(e => e.getBoundingClientRect().height < 40).length, [...document.querySelectorAll('.hlm-m button, .hlm .hl2-d')].filter(e => { const g = document.createRange(); g.selectNodeContents(e); return new Set([...g.getClientRects()].filter(r => r.width > 1).map(r => Math.round(r.bottom / 14))).size > 2; }).length, [...document.querySelectorAll('.hlm-r')].filter(r => { const K = [...r.children].map(e => e.getBoundingClientRect()); return K.some((x, i) => K.some((y, j) => j > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1)); }).length]; }"""), [True, 0, 0, 0, 0])
+        pg.set_viewport_size({'width': 390, 'height': 844}); C(E + 'D10 calendar fits', ev("async () => { await CL('.hlm-add'); await W(400); const r = document.querySelector('.hlm-ok').getBoundingClientRect(), o = [r.right <= innerWidth, r.bottom <= innerHeight]; Swal.close(); return o; }"), [True, True])
+        # D11
+        C(E + 'D11 escaped', ev("async () => { document.documentElement.classList.remove('dk'); await WHY(); await SAVE(); return [CALLS.length, !!window.__x, MSG.join().includes('<img')]; }"), [3, False, False])
+        C(E + 'no page errors', errs, []); br.close()
+print('ALL HEADDAYS-967 CASES PASSED' if not fails else f'{len(fails)} FAILED: {fails}')
+raise SystemExit(1 if fails else 0)
