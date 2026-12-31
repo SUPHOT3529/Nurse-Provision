@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   diag:
-    name: diag 930 WebKit
+    name: diag WebKit form redraw
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -35,66 +35,137 @@ jobs:
           sha256sum Hospital/index.html
       - name: diag
         run: |
-          cat > /tmp/diag930b.py <<'PYEOF'
-          # who keeps the tick after the redraw? (a) blank page  (b) the program, traced  (c) the program with the tick cleared after drawing
+          cat > /tmp/blank.js <<'PYEOF'
+          const P = 'y'.repeat(300), out = {}; document.body.innerHTML = '<div id="hst"></div>'; const H = document.getElementById('hst');
+          const K = { checkbox: ['<p><input type="checkbox"><i>' + P + '</i></p>', x => { x.click(); }, x => x.checked], radio: ['<p><input type="radio" name="r"><i>' + P + '</i></p>', x => { x.click(); }, x => x.checked], text: ['<p><input type="text"><i>' + P + '</i></p>', x => { x.value = 'old'; }, x => x.value !== ''], date: ['<p><input type="date"><i>' + P + '</i></p>', x => { x.value = '2026-12-20'; }, x => x.value !== ''],
+            textarea: ['<p><textarea></textarea><i>' + P + '</i></p>', x => { x.value = 'old'; }, x => x.value !== ''], select: ['<p><select><option>a</option><option>b</option></select><i>' + P + '</i></p>', x => { x.selectedIndex = 1; }, x => x.selectedIndex !== 0], indeterminate: ['<p><input type="checkbox" value="2"><i>' + P + '</i></p>', x => { x.indeterminate = true; }, x => x.indeterminate], cls: ['<p><input type="text" value="3"><i>' + P + '</i></p>', x => { x.className = 'z'; }, x => x.className !== ''] };
+          const W = { innerHTML: (h, s) => { h.innerHTML = s; return h.querySelector('input,select,textarea'); }, detached: (h, s) => { const d = document.createElement('div'); d.innerHTML = s; return d.querySelector('input,select,textarea'); }, insertAdj: (h, s) => { h.textContent = ''; h.insertAdjacentHTML('beforeend', s); return h.querySelector('input,select,textarea'); },
+            outer: (h, s) => { h.innerHTML = '<b></b>'; h.firstChild.outerHTML = s; return h.querySelector('input,select,textarea'); }, parser: (h, s) => { const d = new DOMParser().parseFromString(s, 'text/html'); h.textContent = ''; h.appendChild(d.body.firstChild); return h.querySelector('input,select,textarea'); }, template: (h, s) => { const t = document.createElement('template'); t.innerHTML = s; h.textContent = ''; h.appendChild(t.content); return h.querySelector('input,select,textarea'); } };
+          for (const w in W) for (const k in K) { H.textContent = ''; let n = 0; for (let i = 0; i < 8; i++) { const x = W[w](H, K[k][0].replace('<p>', '<p class="' + w + '">')); if (K[k][2](x)) n++; K[k][1](x); } if (n) out[w + ' ' + k] = n; }
+          return JSON.stringify(out);
+          PYEOF
+          cat > /tmp/app.py <<'PYEOF'
+          # does a redrawn form come back with what was typed before?  live file and trial copy, WebKit
           import os, re, sys, argparse
           sys.stdout.reconfigure(encoding='utf-8')
           from playwright.sync_api import sync_playwright
-          ap = argparse.ArgumentParser(); ap.add_argument('--html', required=True); ap.add_argument('--engines', default='chromium'); ap.add_argument('--tests', default='tests'); a = ap.parse_args()
-          L = '/tmp/'
-          LIB = {k: open(L + k, encoding='utf-8').read() for k in ('sweetalert2.all.min.js', 'jszip.min.js', 'html2canvas.min.js', 'jspdf.umd.min.js')}
-          SETUP = re.search(r'SETUP = r"""(.*?)"""', open(a.tests + '/test_915_kpi_link.py', encoding='utf-8').read(), re.S).group(1)
-          FAKE = re.search(r'FAKE = r"""(.*?)"""', open(a.tests + '/test_930_sheet_dialog.py', encoding='utf-8').read(), re.S).group(1)
-          SRC = open(a.html, encoding='utf-8').read(); OLD = "b.querySelectorAll('[data-ov]').forEach(x => x.addEventListener('change', bar)); }); bar(); };"; assert SRC.count(OLD) == 1
-          import base64, hashlib, tempfile
-          hh = lambda x: base64.b64encode(hashlib.sha256(x.encode()).digest()).decode(); TD = tempfile.mkdtemp()
-          def variant(name, old, new):
-              assert SRC.count(old) == 1, name
-              out = SRC.replace(old, new)
-              for m in re.finditer(r'<script(?![^>]*src=)[^>]*>(.*?)</script>', SRC, re.S):
-                  if old in m.group(1): assert SRC.count(hh(m.group(1))) == 1; out = out.replace(hh(m.group(1)), hh(m.group(1).replace(old, new)))
-              f = os.path.join(TD, name + '.html'); open(f, 'w', encoding='utf-8', newline='').write(out); return f
-          FP = variant('clear', OLD, OLD.replace("forEach(x => x.addEventListener('change', bar))", "forEach(x => { x.checked = false; x.addEventListener('change', bar); })"))
-          OV = '<input type="checkbox" data-ov="'
-          FA = variant('auto', OV, OV.replace('type="checkbox"', 'type="checkbox" autocomplete="off"'))
-          BLANK = """([how, between, pad]) => { document.body.innerHTML = '<div id=a></div><div id=t></div>'; const a = document.getElementById('a'), t = document.getElementById('t'); const s = '<label class="x"><input type="checkbox" data-ov="k"><span>' + 'y'.repeat(pad) + '</span></label>', T = '<label><input type="text"><span>' + 'z'.repeat(pad) + '</span></label>'; const out = [];
-           for (let i = 0; i < 6; i++) { a.innerHTML = s; const x = a.querySelector('input'); out.push(x.checked ? 'KEPT' : 'clean'); if (how === 'click') x.click(); else x.checked = true; for (let j = 0; j < between; j++) t.innerHTML = '<b>' + i + '-' + j + '</b>'; }
-           const o2 = []; for (let i = 0; i < 5; i++) { a.innerHTML = T; const x = a.querySelector('input'); o2.push(x.value ? 'KEPT:' + x.value : 'clean'); x.value = 'typed' + i; } return [out.join(' '), o2.join(' ')]; }"""
-          TRACE = """() => { window.__tr = []; const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'), c = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked'); let last = null;
-           Object.defineProperty(HTMLInputElement.prototype, 'checked', { configurable: true, get: c.get, set(v) { if (this.dataset.ov) __tr.push('SET checked=' + v + ' ' + new Error().stack.split('\\n').slice(1, 5).join(' < ').slice(0, 400)); c.set.call(this, v); } });
-           Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, get: d.get, set(v) { d.set.call(this, v); if (String(v).includes('data-ov')) { const x = this.querySelector('[data-ov]'); __tr.push('DRAW same=' + (v === last) + ' checkedRightAfter=' + (x && c.get.call(x)) + ' attr=' + (x && x.hasAttribute('checked')) + ' len=' + v.length); last = v; } } }); }"""
-          def app(br, path, clock, trace):
-              cx = br.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Bangkok'); pg = cx.new_page()
-              if clock: pg.clock.install(time=clock)
-              def route(r):
-                  u = r.request.url
-                  for k, v in LIB.items():
-                      if k in u: return r.fulfill(status=200, content_type='application/javascript', headers={'access-control-allow-origin': '*'}, body=v)
-                  r.continue_() if u.startswith(('file:', 'data:', 'blob:')) else r.abort()
-              pg.route('**/*', route); pg.goto('file:///' + os.path.abspath(path).replace('\\', '/').lstrip('/')); pg.wait_for_timeout(1200); pg.evaluate(SETUP, ['admin', False, {}]); pg.evaluate(FAKE)
-              if trace: pg.evaluate(TRACE)
-              pg.evaluate("() => { kpiSheetS.off = false; __m = 'on'; kpiCentralDlg('no', '2570-01'); }"); pg.wait_for_timeout(600); pg.click('.kcx-c.ask'); pg.evaluate("() => { __m = 'no'; }"); pg.click('#kcxGo'); pg.wait_for_timeout(500)
-              k = pg.evaluate("() => document.querySelector('[data-ov]').checked"); pg.evaluate("() => { __m = 'on'; __q.length = 0; }"); pg.click('.kcx-c.ask'); pg.click('#kcxGo'); pg.wait_for_timeout(400)
-              print('  tick left after refusal:', k, '| second send:', pg.evaluate("() => __q[0] && [__q[0][1].sheets, __q[0][1].overwrite]"));
-              if trace: print('   ', '\n    '.join(pg.evaluate('() => __tr')))
-              cx.close()
+          ap = argparse.ArgumentParser(); ap.add_argument('--html', required=True); ap.add_argument('--trial'); ap.add_argument('--engines', default='chromium'); ap.add_argument('--tests', default='tests'); ap.add_argument('--lib', default='/tmp/'); ap.add_argument('--blank', default='/tmp/blank.js'); a = ap.parse_args()
+          LIB = {k: open(a.lib + k, encoding='utf-8').read() for k in ('sweetalert2.all.min.js', 'jszip.min.js', 'html2canvas.min.js', 'jspdf.umd.min.js')}
+          rd = lambda f, n: re.search(n + r' = r"""(.*?)"""', open(a.tests + '/' + f, encoding='utf-8').read(), re.S).group(1)
+          SETUP, DATA, HELP = rd('test_915_kpi_link.py', 'SETUP'), rd('test_949_rights.py', 'DATA'), rd('test_956_head_docs.py', 'HELP')
+          DET = r"""() => { window.__st = {}; window.__n9 = 0; const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+           Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, get: d.get, set(v) { d.set.call(this, v); if (/<(input|textarea|select)/i.test(v)) { __n9++; this.querySelectorAll('input,textarea').forEach(e => { const c = /checkbox|radio/.test(e.type); if (c ? e.checked !== e.defaultChecked : e.type !== 'file' && e.value !== e.defaultValue.replace(/\r\n?/g, '\n')) { const k = (e.id || e.name || JSON.stringify(e.dataset).slice(0, 60)) + '=' + (c ? e.checked : e.value.slice(0, 30)); __st[k] = (__st[k] || 0) + 1; } }); } } });
+           window.FILL = r => { let n = 0; (r || document).querySelectorAll('input,textarea').forEach(e => { if (e.disabled || e.readOnly || !e.offsetWidth) return; if (e.type === 'checkbox') { if (n < 200) e.checked = !e.checked; } else if (e.type === 'text' || e.type === 'search' || e.type === 'password' || e.tagName === 'TEXTAREA') e.value = 'เก่า' + n; else if (e.type === 'date') e.value = '2026-12-20'; else if (e.type === 'number') e.value = '7'; else return; n++; }); return n; }; window.W9 = ms => new Promise(r => setTimeout(r, ms)); }"""
           with sync_playwright() as p:
-              br = getattr(p, a.engines).launch(); print(a.engines, br.version)
-              pg = br.new_page(); pg.goto('about:blank')
-              for how in ('click', 'prop'):
-                  for between in (0, 1, 5, 40):
-                      for pad in (10, 300): print('blank', how, 'other draws between', between, 'pad', pad, pg.evaluate(BLANK, [how, between, pad]))
-              pg.close()
-              for clock in (None, '2026-12-31T18:28:00+07:00', '2027-01-01T02:30:00+07:00'):
-                  print('=== live file', clock or 'real'); app(br, a.html, clock, False); app(br, a.html, clock, True)
-                  print('=== fix: clear', clock or 'real'); app(br, FP, clock, True)
-                  print('=== fix: autocomplete off', clock or 'real'); app(br, FA, clock, True)
+              br = getattr(p, a.engines).launch(); print(a.engines, br.version); pg = br.new_page(); pg.goto('about:blank'); print('blank page, stale draws out of 8:', pg.evaluate('() => {' + open(a.blank, encoding='utf-8').read() + '}')); pg.close()
+              for name, path in (('live', a.html), ('trial', a.trial)):
+                  if not path: continue
+                  cx = br.new_context(viewport={'width': 1366, 'height': 768}, timezone_id='Asia/Bangkok'); pg = cx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:150]))
+                  def route(r):
+                      u = r.request.url
+                      for k, v in LIB.items():
+                          if k in u: return r.fulfill(status=200, content_type='application/javascript', headers={'access-control-allow-origin': '*'}, body=v)
+                      r.continue_() if u.startswith(('file:', 'data:', 'blob:')) else r.abort()
+                  pg.route('**/*', route); pg.goto('file:///' + os.path.abspath(path).replace('\\', '/').lstrip('/')); pg.wait_for_timeout(1500); ev = pg.evaluate
+                  ev(SETUP, ['head', False, {}]); ev(DATA); ev("() => switchTab('kpi')"); pg.wait_for_timeout(300); ev(HELP, ['pi', 'dm', 'sepsis']); ev("w => AS(w)", 'head'); ev(DET)
+                  ev("async () => { kpiView = 'reg'; await renderKpi(); await W9(300); }"); seen = []
+                  for i in range(5):
+                      ev("() => { document.querySelector('#kpiWrap [data-k=add]').click(); }"); pg.wait_for_selector('#kfDc', state='attached', timeout=8000); pg.wait_for_timeout(300)
+                      seen.append(ev("() => [...document.querySelectorAll('.swal2-container input,.swal2-container textarea')].filter(e => /เก่า/.test(e.value)).map(e => e.id || e.name)")); n = ev("() => FILL(document.querySelector('.swal2-container'))"); ev("() => Swal.close()"); pg.wait_for_timeout(350)
+                  print(f'== {name}: new patient form opened 5 times, {n} boxes filled each time · old text shown in the new form:', seen, '| stale after a draw:', ev("() => JSON.stringify(__st)"))
+                  for tab in ('nurses', 'accounts', 'leaves', 'swaps', 'requests', 'org', 'units', 'ot', 'kpi'):
+                      r = ev("""async t => { __st = {}; __n9 = 0; for (let i = 0; i < 4; i++) { try { switchTab(t); } catch (e) { return 'ERR ' + e; } await W9(150); FILL(document); switchTab(t); await W9(100); } return [__n9, JSON.stringify(__st).slice(0, 500)]; }""", tab); print(f'  {name} page {tab}: form draws, stale', r)
+                  print('  errors', errs[:5]); cx.close()
               br.close()
-
           PYEOF
-          timeout 400 python3 /tmp/diag930b.py --html Hospital/index.html --engines webkit 2>&1 | cut -c1-700
-          nproc; uptime
-          for i in 1 2 3; do echo "== 931 as it is, round $i"; S=$SECONDS; timeout 300 python3 tests/test_931_leak.py --html Hospital/index.html --engines webkit 2>&1 | grep -E 'L2|errors|FAIL|PASSED'; echo "took $((SECONDS-S)) s"; done
-          sed 's/i < 60 \&\&/i < 400 \&\&/' tests/test_931_leak.py > tests/t931_long.py; diff tests/test_931_leak.py tests/t931_long.py | wc -l
-          for i in 1 2; do echo "== 931 with a longer limit, round $i"; S=$SECONDS; timeout 400 python3 tests/t931_long.py --html Hospital/index.html --engines webkit 2>&1 | grep -E 'L2|errors|FAIL|PASSED'; echo "took $((SECONDS-S)) s"; done
+          cat > /tmp/mk0.py <<'PYEOF'
+          # trial copy: live file + dev968/guard.js at the top of the first program script (fingerprint refreshed) : mk0.py <in> <guard> <out>
+          import re, sys, base64, hashlib
+          s = open(sys.argv[1], encoding='utf-8', newline='').read(); g = open(sys.argv[2], encoding='utf-8').read().rstrip('\n') + '\n'
+          h = lambda x: base64.b64encode(hashlib.sha256(x.encode()).digest()).decode()
+          m = re.search(r'<script id="evReg">(.*?)</script>', s, re.S); old = m.group(1); k = 'var __EVH={'; assert old.count(k) == 1 and s.count(h(old)) == 1
+          new = old.replace(k, g + k); s = s.replace(old, new).replace(h(old), h(new)); open(sys.argv[3], 'w', encoding='utf-8', newline='').write(s); print('OK', len(s))
+          PYEOF
+          cat > /tmp/guard.js <<'PYEOF'
+          /* .968: เบราว์เซอร์แบบ Safari (WebKit) จำชิ้นหน้าจอที่วาดซ้ำด้วยข้อความเดิม แล้วคืนช่องที่ "ยังติ๊ก / ยังมีข้อความเก่า" มาให้ · วาดใหม่ต้องได้ช่องตามที่หน้าโปรแกรมกำหนดเสมอ */
+          (function(){var P=Element.prototype,R=/<(?:input|textarea)\b/i;
+           function clean(n){if(!n||!n.querySelectorAll)return;var l=n.querySelectorAll('input,textarea');for(var i=0;i<l.length;i++){var e=l[i],t=e.type;if(t==='checkbox'||t==='radio'){if(e.checked!==e.defaultChecked)e.checked=e.defaultChecked;}else if(t!=='file'&&e.value!==e.defaultValue)e.value=e.defaultValue;}}
+           var d=Object.getOwnPropertyDescriptor(P,'innerHTML');
+           if(d&&d.set&&d.configurable)Object.defineProperty(P,'innerHTML',{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){d.set.call(this,v);if(R.test(v))clean(this);}});})();
+          PYEOF
+          python3 /tmp/mk0.py Hospital/index.html /tmp/guard.js /tmp/trial.html
+          timeout 500 python3 /tmp/app.py --html Hospital/index.html --trial /tmp/trial.html --engines webkit 2>&1 | cut -c1-900
+          run() { S=$SECONDS; timeout 300 python3 tests/$2 --html $3 --engines webkit > /tmp/o.log 2>&1 && R=PASS || R=FAIL; echo "== $1 $2 $R $((SECONDS-S)) s"; grep -E 'FAIL' /tmp/o.log | cut -c1-300 | head -8; }
+          run trial test_930_sheet_dialog.py /tmp/trial.html
+          run trial test_930_sheet_dialog.py /tmp/trial.html
+          run trial test_942_keep_input.py /tmp/trial.html
+          run trial test_931_leak.py /tmp/trial.html
+          for i in 1 2 3; do run live test_961_overview_swap.py Hospital/index.html; done
+          for i in 1 2; do run trial test_961_overview_swap.py /tmp/trial.html; done
           exit 1   # always red so that the page opens this log
+
+  safari-macos-26:
+    name: real Safari macos-26
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: safari
+        run: |
+          cat > /tmp/blank.js <<'PYEOF'
+          const P = 'y'.repeat(300), out = {}; document.body.innerHTML = '<div id="hst"></div>'; const H = document.getElementById('hst');
+          const K = { checkbox: ['<p><input type="checkbox"><i>' + P + '</i></p>', x => { x.click(); }, x => x.checked], radio: ['<p><input type="radio" name="r"><i>' + P + '</i></p>', x => { x.click(); }, x => x.checked], text: ['<p><input type="text"><i>' + P + '</i></p>', x => { x.value = 'old'; }, x => x.value !== ''], date: ['<p><input type="date"><i>' + P + '</i></p>', x => { x.value = '2026-12-20'; }, x => x.value !== ''],
+            textarea: ['<p><textarea></textarea><i>' + P + '</i></p>', x => { x.value = 'old'; }, x => x.value !== ''], select: ['<p><select><option>a</option><option>b</option></select><i>' + P + '</i></p>', x => { x.selectedIndex = 1; }, x => x.selectedIndex !== 0], indeterminate: ['<p><input type="checkbox" value="2"><i>' + P + '</i></p>', x => { x.indeterminate = true; }, x => x.indeterminate], cls: ['<p><input type="text" value="3"><i>' + P + '</i></p>', x => { x.className = 'z'; }, x => x.className !== ''] };
+          const W = { innerHTML: (h, s) => { h.innerHTML = s; return h.querySelector('input,select,textarea'); }, detached: (h, s) => { const d = document.createElement('div'); d.innerHTML = s; return d.querySelector('input,select,textarea'); }, insertAdj: (h, s) => { h.textContent = ''; h.insertAdjacentHTML('beforeend', s); return h.querySelector('input,select,textarea'); },
+            outer: (h, s) => { h.innerHTML = '<b></b>'; h.firstChild.outerHTML = s; return h.querySelector('input,select,textarea'); }, parser: (h, s) => { const d = new DOMParser().parseFromString(s, 'text/html'); h.textContent = ''; h.appendChild(d.body.firstChild); return h.querySelector('input,select,textarea'); }, template: (h, s) => { const t = document.createElement('template'); t.innerHTML = s; h.textContent = ''; h.appendChild(t.content); return h.querySelector('input,select,textarea'); } };
+          for (const w in W) for (const k in K) { H.textContent = ''; let n = 0; for (let i = 0; i < 8; i++) { const x = W[w](H, K[k][0].replace('<p>', '<p class="' + w + '">')); if (K[k][2](x)) n++; K[k][1](x); } if (n) out[w + ' ' + k] = n; }
+          return JSON.stringify(out);
+          PYEOF
+          cat > /tmp/safari.py <<'PYEOF'
+          import sys, json
+          from selenium import webdriver
+          from selenium.webdriver.safari.options import Options
+          js = open('/tmp/blank.js', encoding='utf-8').read(); o = Options()
+          if sys.argv[1] == 'ios':
+              o.set_capability('platformName', 'iOS'); o.set_capability('safari:useSimulator', True); o.set_capability('safari:deviceType', 'iPhone')
+          d = webdriver.Safari(options=o); c = d.capabilities; d.get('https://example.com/'); print('REAL SAFARI', sys.argv[1], c.get('browserVersion'), c.get('safari:platformVersion'), c.get('safari:deviceName'), '| stale draws out of 8:', d.execute_script(js)); d.quit()
+          PYEOF
+          sw_vers; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
+          python3 -m venv /tmp/v; /tmp/v/bin/pip -q install selenium
+          sudo safaridriver --enable
+          /tmp/v/bin/python /tmp/safari.py mac 2>&1 | tail -3
+          xcrun simctl list runtimes | tail -8
+          (/tmp/v/bin/python /tmp/safari.py ios > /tmp/ios.log 2>&1 &) ; for i in $(seq 1 60); do sleep 8; if grep -qE 'REAL SAFARI|Exception' /tmp/ios.log; then break; fi; done; tail -4 /tmp/ios.log | cut -c1-500
+          exit 1
+
+  safari-macos-15:
+    name: real Safari macos-15
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: safari
+        run: |
+          cat > /tmp/blank.js <<'PYEOF'
+          const P = 'y'.repeat(300), out = {}; document.body.innerHTML = '<div id="hst"></div>'; const H = document.getElementById('hst');
+          const K = { checkbox: ['<p><input type="checkbox"><i>' + P + '</i></p>', x => { x.click(); }, x => x.checked], radio: ['<p><input type="radio" name="r"><i>' + P + '</i></p>', x => { x.click(); }, x => x.checked], text: ['<p><input type="text"><i>' + P + '</i></p>', x => { x.value = 'old'; }, x => x.value !== ''], date: ['<p><input type="date"><i>' + P + '</i></p>', x => { x.value = '2026-12-20'; }, x => x.value !== ''],
+            textarea: ['<p><textarea></textarea><i>' + P + '</i></p>', x => { x.value = 'old'; }, x => x.value !== ''], select: ['<p><select><option>a</option><option>b</option></select><i>' + P + '</i></p>', x => { x.selectedIndex = 1; }, x => x.selectedIndex !== 0], indeterminate: ['<p><input type="checkbox" value="2"><i>' + P + '</i></p>', x => { x.indeterminate = true; }, x => x.indeterminate], cls: ['<p><input type="text" value="3"><i>' + P + '</i></p>', x => { x.className = 'z'; }, x => x.className !== ''] };
+          const W = { innerHTML: (h, s) => { h.innerHTML = s; return h.querySelector('input,select,textarea'); }, detached: (h, s) => { const d = document.createElement('div'); d.innerHTML = s; return d.querySelector('input,select,textarea'); }, insertAdj: (h, s) => { h.textContent = ''; h.insertAdjacentHTML('beforeend', s); return h.querySelector('input,select,textarea'); },
+            outer: (h, s) => { h.innerHTML = '<b></b>'; h.firstChild.outerHTML = s; return h.querySelector('input,select,textarea'); }, parser: (h, s) => { const d = new DOMParser().parseFromString(s, 'text/html'); h.textContent = ''; h.appendChild(d.body.firstChild); return h.querySelector('input,select,textarea'); }, template: (h, s) => { const t = document.createElement('template'); t.innerHTML = s; h.textContent = ''; h.appendChild(t.content); return h.querySelector('input,select,textarea'); } };
+          for (const w in W) for (const k in K) { H.textContent = ''; let n = 0; for (let i = 0; i < 8; i++) { const x = W[w](H, K[k][0].replace('<p>', '<p class="' + w + '">')); if (K[k][2](x)) n++; K[k][1](x); } if (n) out[w + ' ' + k] = n; }
+          return JSON.stringify(out);
+          PYEOF
+          cat > /tmp/safari.py <<'PYEOF'
+          import sys, json
+          from selenium import webdriver
+          from selenium.webdriver.safari.options import Options
+          js = open('/tmp/blank.js', encoding='utf-8').read(); o = Options()
+          if sys.argv[1] == 'ios':
+              o.set_capability('platformName', 'iOS'); o.set_capability('safari:useSimulator', True); o.set_capability('safari:deviceType', 'iPhone')
+          d = webdriver.Safari(options=o); c = d.capabilities; d.get('https://example.com/'); print('REAL SAFARI', sys.argv[1], c.get('browserVersion'), c.get('safari:platformVersion'), c.get('safari:deviceName'), '| stale draws out of 8:', d.execute_script(js)); d.quit()
+          PYEOF
+          sw_vers; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
+          python3 -m venv /tmp/v; /tmp/v/bin/pip -q install selenium
+          sudo safaridriver --enable
+          /tmp/v/bin/python /tmp/safari.py mac 2>&1 | tail -3
+          xcrun simctl list runtimes | tail -8
+          (/tmp/v/bin/python /tmp/safari.py ios > /tmp/ios.log 2>&1 &) ; for i in $(seq 1 60); do sleep 8; if grep -qE 'REAL SAFARI|Exception' /tmp/ios.log; then break; fi; done; tail -4 /tmp/ios.log | cut -c1-500
+          exit 1
