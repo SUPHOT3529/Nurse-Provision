@@ -1,0 +1,97 @@
+name: Trial 968 Mac (temporary branch) · Phase 2 Audit CI (Linux Full + Admin CSP + Bridge A-12 + macOS WebKit iPhone 13)
+
+on:
+  push:
+    branches:
+      - r967
+    paths:
+      - .github/workflows/mac968.yml
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS WebKit Real iPhone 13 Profile
+    runs-on: macos-26-intel
+    steps:
+      - name: Checkout Nurse-Provision (this repo)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: Nurse-Provision
+
+      - name: Checkout Hospital (public main)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: SUPHOT3529/Hospital
+          ref: main
+          path: Hospital
+
+      - name: Put the .968 trial copy in place of the live file (must equal the local build)
+        run: |
+          cat > /tmp/guard.js <<'PYEOF'
+          /* .968: Safari/WebKit รุ่นใหม่จำชิ้นหน้าจอที่วาดซ้ำด้วยข้อความเดิม แล้วคืนช่องที่ยังติ๊กหรือยังมีข้อความเก่ามาให้ · วาดใหม่ต้องได้ช่องตามที่หน้าโปรแกรมกำหนดเสมอ */
+          (function(){var P=Element.prototype,R=/<input\b/i,d=Object.getOwnPropertyDescriptor(P,'innerHTML');if(!d||!d.set||!d.configurable)return;
+           function clean(n){var l=n.querySelectorAll('input');for(var i=0;i<l.length;i++){var e=l[i],t=e.type;if(t==='checkbox'||t==='radio'){if(e.checked!==e.defaultChecked)e.checked=e.defaultChecked;if(e.indeterminate)e.indeterminate=false;}else if(t!=='file'&&e.value!==e.defaultValue)e.value=e.defaultValue;}}
+           Object.defineProperty(P,'innerHTML',{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){d.set.call(this,v);if(R.test(v))clean(this);}});})();
+          PYEOF
+          cat > /tmp/mk968.py <<'PYEOF'
+          # .968 = live .967 + guard.js + version : mk.py [in] [out]
+          import re, sys, base64, hashlib
+          i, o = (sys.argv[1:3] + ['dev967/rel/h/index.html', 'dev968/cand.html'][len(sys.argv) - 1:])[:2]; gp = sys.argv[3] if len(sys.argv) > 3 else 'dev968/guard.js'
+          s = open(i, encoding='utf-8', newline='').read(); assert hashlib.sha256(s.encode()).hexdigest().startswith('3af9c0319e1f'), 'not .967'
+          g = open(gp, encoding='utf-8').read().replace('\r\n', '\n').rstrip('\n') + '\n'; h = lambda x: "'sha256-" + base64.b64encode(hashlib.sha256(x.encode()).digest()).decode() + "'"
+          SC = r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>'; old = [h(x) for x in re.findall(SC, s, re.S)]
+          k = 'var __EVH={'; assert s.count(k) == 1; s = s.replace(k, g + k); v0, V = '2027.01.01.967', '2027.01.01.968'; print('version count', s.count(v0)); s = s.replace(v0, V)
+          for a, b in zip(old, [h(x) for x in re.findall(SC, s, re.S)]):
+              if a != b: assert s.count(a) == 1; s = s.replace(a, b)
+          assert v0 not in s; open(o, 'w', encoding='utf-8', newline='').write(s); print('OK', len(s), hashlib.sha256(s.encode()).hexdigest())
+          PYEOF
+          python3 /tmp/mk968.py Hospital/index.html /tmp/i968.html /tmp/guard.js
+          cp /tmp/i968.html Hospital/index.html; perl -pi -e 's/2027\.01\.01\.967/2027.01.01.968/' Hospital/version.json
+          python3 -c "import hashlib; h=hashlib.sha256(open('Hospital/index.html','rb').read()).hexdigest(); print(h); assert h=='3929dbe7883313345b3989142cc4bc4b8ae2495f3a4780451e0fe9350bd600a0'"
+
+      - name: Assemble expected directory layout & print Hospital fingerprint
+        run: |
+          cp -r Nurse-Provision/tests ./tests
+          echo "=== Hospital/index.html Fingerprint ==="
+          git -C Hospital rev-parse HEAD
+          shasum -a 256 Hospital/index.html
+          grep -n "^const APP_VERSION" Hospital/index.html
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright WebKit (pinned)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install playwright==1.66.0
+          python -m playwright install webkit
+
+      - name: Run Playwright WebKit on iPhone 13 device profile
+        run: |
+          set -o pipefail
+          mkdir -p screenshots_macos_iphone13
+          {
+            echo "=== Hospital/index.html Fingerprint ==="
+            git -C Hospital rev-parse HEAD
+            shasum -a 256 Hospital/index.html
+            grep -n "^const APP_VERSION" Hospital/index.html
+            echo ""
+            python3 tests/test_885_zindex_playwright.py \
+              --engines webkit \
+              --device "iPhone 13" \
+              --html "$PWD/Hospital/index.html" \
+              --screenshot-dir "$PWD/screenshots_macos_iphone13"
+          } 2>&1 | tee audit_macos_iphone13.log
+
+      - name: Upload macOS WebKit iPhone 13 screenshots & log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-webkit-iphone13-screenshots
+          path: |
+            audit_macos_iphone13.log
+            screenshots_macos_iphone13/
