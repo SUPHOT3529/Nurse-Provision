@@ -46,8 +46,8 @@ with sync_playwright() as p:
         C(E + 'P4 noted once', pg.evaluate("() => { __calls.length = 0; const r = kpiRows.find(x => x.id === 'a1'); kpiDailyDlg(r); kpiDailyDlg(r); return __calls.filter(x => x[0] === 'pi_log_case').map(x => x[1].p_id); }"), ['a1'])
         for r, k in (('admin', None), ('head', 'H')):
             pg.evaluate("() => { kpiAl.at = 0; kpiAl.L = null; kpiAl.open = ''; }"); pg.evaluate(LOGIN, [r, k, 'docs', 'errors']); pg.wait_for_timeout(500)
-            pg.evaluate("() => document.querySelector('[data-k=p1-al]').click()"); pg.wait_for_timeout(300)
-            C(E + f'P5 {r}', pg.evaluate("() => { const b = document.getElementById('kpiAlBox'), t = b.innerText; return [b.querySelectorAll('.kpf-r').length, /เปิดเคส 1/.test(t), /AN ANa1/.test(t), /Excel 1/.test(t), b.querySelectorAll('img').length, window.__x || 0]; }"), [2, True, True, True, 0, 0])
+            pg.evaluate("() => document.querySelector('[data-gx=lt][data-v=al]').click()"); pg.wait_for_timeout(500); pg.evaluate("() => document.querySelector('[data-k=p1-al]').click()"); pg.wait_for_timeout(300)
+            C(E + f'P5 {r}', pg.evaluate("() => { const b = document.getElementById('kpiAlBox'), t = b.innerText; return [b.querySelectorAll('.g5-a').length, /เปิดเคส 1/.test(t), /AN ANa1/.test(t), /Excel 1/.test(t), b.querySelectorAll('img').length, window.__x || 0]; }"), [2, True, True, True, 0, 0])
         pg.evaluate(LOGIN, ['nurse', 'N', 'docs', 'errors']); pg.wait_for_timeout(300); C(E + 'P5 nurse', pg.evaluate("() => { __calls.length = 0; const h = kpiAlHTML(); return [h, __calls.length, !!document.getElementById('kpiAlBox')]; }"), ['', 0, False])
         for r, k in (('nurse', 'N'), ('head', 'H')):
             pg.evaluate("([r, k]) => { currentLocalUser = { id: r, role: r, username: r, active: true, nurseId: __p[k] }; switchTab('help'); manGo('kpi'); }", [r, k]); pg.wait_for_timeout(300)
