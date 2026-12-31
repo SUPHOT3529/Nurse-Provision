@@ -35,82 +35,66 @@ jobs:
           sha256sum Hospital/index.html
       - name: diag
         run: |
-          cat > /tmp/diag930.py <<'PYEOF'
-          # what is at the click point in the 930 step, by clock (Edge here, WebKit on the CI)
+          cat > /tmp/diag930b.py <<'PYEOF'
+          # who keeps the tick after the redraw? (a) blank page  (b) the program, traced  (c) the program with the tick cleared after drawing
           import os, re, sys, argparse
           sys.stdout.reconfigure(encoding='utf-8')
           from playwright.sync_api import sync_playwright
           ap = argparse.ArgumentParser(); ap.add_argument('--html', required=True); ap.add_argument('--engines', default='chromium'); ap.add_argument('--tests', default='tests'); a = ap.parse_args()
-          src = open(a.tests + '/test_930_sheet_dialog.py', encoding='utf-8').read(); L = '/tmp/'
+          L = '/tmp/'
           LIB = {k: open(L + k, encoding='utf-8').read() for k in ('sweetalert2.all.min.js', 'jszip.min.js', 'html2canvas.min.js', 'jspdf.umd.min.js')}
           SETUP = re.search(r'SETUP = r"""(.*?)"""', open(a.tests + '/test_915_kpi_link.py', encoding='utf-8').read(), re.S).group(1)
-          FAKE = re.search(r'FAKE = r"""(.*?)"""', src, re.S).group(1)
-          REC = """() => { window.__ev = []; const nm = e => (e.id ? '#' + e.id : '') + '.' + (e.className || e.tagName); for (const t of ['pointerdown','mousedown','mouseup','click','change','scroll']) document.addEventListener(t, e => __ev.push([Math.round(performance.now()), t, nm(e.target), e.target.checked, Math.round(e.clientX || 0), Math.round(e.clientY || 0)].join(' ')), true);
-           const o = uiToast; uiToast = function (m, ms) { __ev.push('TOAST ' + Math.round(performance.now()) + ' ' + m); return o.apply(this, arguments); }; }"""
-          ST = """() => { const r = e => { if (!e) return null; const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round).join(','); }; const l = document.querySelector('.kcx-c.ask'), c = document.querySelector('[data-ov]'), t = document.querySelector('.ui-toast'), b = l && l.getBoundingClientRect(), h = b && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
-           const sc = []; for (let e = l; e; e = e.parentElement) if (e.scrollTop) sc.push(e.className + ':' + e.scrollTop);
-           return { label: r(l), box: r(c), checked: c && c.checked, go: r(document.getElementById('kcxGo')), top: (document.getElementById('kcxTop') || {}).innerText, toast: t && [t.className, r(t), getComputedStyle(t).opacity], hit: h && (h.className || h.tagName), scroll: sc, today: new Date().toString().slice(0, 21) }; }"""
-          def run(pg, name, wait):
-              print('=====', name); pg.evaluate("() => { kpiSheetS.off = false; __m = 'on'; __q.length = 0; Swal.close(); kpiCentralDlg('no', '2570-01'); }"); pg.wait_for_timeout(600); print('open', pg.evaluate(ST))
-              pg.click('.kcx-c.ask'); print('tick1', pg.evaluate("() => document.querySelector('[data-ov]').checked")); pg.evaluate("() => { __m = 'no'; }"); pg.click('#kcxGo'); pg.wait_for_timeout(500 + wait); print('refused', pg.evaluate(ST))
-              pg.evaluate("() => { __m = 'on'; __q.length = 0; __ev.push('--- second tick'); }"); pg.click('.kcx-c.ask'); print('after tick2', pg.evaluate(ST)); pg.wait_for_timeout(300); print('300ms later checked', pg.evaluate("() => document.querySelector('[data-ov]') && document.querySelector('[data-ov]').checked"))
-              pg.click('#kcxGo'); pg.wait_for_timeout(500); print('SHEETS', name, pg.evaluate("() => __q[0] && __q[0][1].sheets")); print('\n'.join(pg.evaluate("() => __ev.splice(0)")))
+          FAKE = re.search(r'FAKE = r"""(.*?)"""', open(a.tests + '/test_930_sheet_dialog.py', encoding='utf-8').read(), re.S).group(1)
+          SRC = open(a.html, encoding='utf-8').read(); OLD = "b.querySelectorAll('[data-ov]').forEach(x => x.addEventListener('change', bar)); }); bar(); };"; assert SRC.count(OLD) == 1
+          import base64, hashlib, tempfile
+          hh = lambda x: base64.b64encode(hashlib.sha256(x.encode()).digest()).decode(); TD = tempfile.mkdtemp()
+          def variant(name, old, new):
+              assert SRC.count(old) == 1, name
+              out = SRC.replace(old, new)
+              for m in re.finditer(r'<script(?![^>]*src=)[^>]*>(.*?)</script>', SRC, re.S):
+                  if old in m.group(1): assert SRC.count(hh(m.group(1))) == 1; out = out.replace(hh(m.group(1)), hh(m.group(1).replace(old, new)))
+              f = os.path.join(TD, name + '.html'); open(f, 'w', encoding='utf-8', newline='').write(out); return f
+          FP = variant('clear', OLD, OLD.replace("forEach(x => x.addEventListener('change', bar))", "forEach(x => { x.checked = false; x.addEventListener('change', bar); })"))
+          OV = '<input type="checkbox" data-ov="'
+          FA = variant('auto', OV, OV.replace('type="checkbox"', 'type="checkbox" autocomplete="off"'))
+          BLANK = """([how, between, pad]) => { document.body.innerHTML = '<div id=a></div><div id=t></div>'; const a = document.getElementById('a'), t = document.getElementById('t'); const s = '<label class="x"><input type="checkbox" data-ov="k"><span>' + 'y'.repeat(pad) + '</span></label>', T = '<label><input type="text"><span>' + 'z'.repeat(pad) + '</span></label>'; const out = [];
+           for (let i = 0; i < 6; i++) { a.innerHTML = s; const x = a.querySelector('input'); out.push(x.checked ? 'KEPT' : 'clean'); if (how === 'click') x.click(); else x.checked = true; for (let j = 0; j < between; j++) t.innerHTML = '<b>' + i + '-' + j + '</b>'; }
+           const o2 = []; for (let i = 0; i < 5; i++) { a.innerHTML = T; const x = a.querySelector('input'); o2.push(x.value ? 'KEPT:' + x.value : 'clean'); x.value = 'typed' + i; } return [out.join(' '), o2.join(' ')]; }"""
+          TRACE = """() => { window.__tr = []; const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'), c = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked'); let last = null;
+           Object.defineProperty(HTMLInputElement.prototype, 'checked', { configurable: true, get: c.get, set(v) { if (this.dataset.ov) __tr.push('SET checked=' + v + ' ' + new Error().stack.split('\\n').slice(1, 5).join(' < ').slice(0, 400)); c.set.call(this, v); } });
+           Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, get: d.get, set(v) { d.set.call(this, v); if (String(v).includes('data-ov')) { const x = this.querySelector('[data-ov]'); __tr.push('DRAW same=' + (v === last) + ' checkedRightAfter=' + (x && c.get.call(x)) + ' attr=' + (x && x.hasAttribute('checked')) + ' len=' + v.length); last = v; } } }); }"""
+          def app(br, path, clock, trace):
+              cx = br.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Bangkok'); pg = cx.new_page()
+              if clock: pg.clock.install(time=clock)
+              def route(r):
+                  u = r.request.url
+                  for k, v in LIB.items():
+                      if k in u: return r.fulfill(status=200, content_type='application/javascript', headers={'access-control-allow-origin': '*'}, body=v)
+                  r.continue_() if u.startswith(('file:', 'data:', 'blob:')) else r.abort()
+              pg.route('**/*', route); pg.goto('file:///' + os.path.abspath(path).replace('\\', '/').lstrip('/')); pg.wait_for_timeout(1200); pg.evaluate(SETUP, ['admin', False, {}]); pg.evaluate(FAKE)
+              if trace: pg.evaluate(TRACE)
+              pg.evaluate("() => { kpiSheetS.off = false; __m = 'on'; kpiCentralDlg('no', '2570-01'); }"); pg.wait_for_timeout(600); pg.click('.kcx-c.ask'); pg.evaluate("() => { __m = 'no'; }"); pg.click('#kcxGo'); pg.wait_for_timeout(500)
+              k = pg.evaluate("() => document.querySelector('[data-ov]').checked"); pg.evaluate("() => { __m = 'on'; __q.length = 0; }"); pg.click('.kcx-c.ask'); pg.click('#kcxGo'); pg.wait_for_timeout(400)
+              print('  tick left after refusal:', k, '| second send:', pg.evaluate("() => __q[0] && [__q[0][1].sheets, __q[0][1].overwrite]"));
+              if trace: print('   ', '\n    '.join(pg.evaluate('() => __tr')))
+              cx.close()
           with sync_playwright() as p:
-              br = getattr(p, a.engines).launch()
-              for clock in ('real', '2026-12-31T18:28:00+07:00', '2027-01-01T02:30:00+07:00'):
-                  for notoast in (0, 1):
-                      cx = br.new_context(viewport={'width': 390, 'height': 844}, timezone_id='Asia/Bangkok'); pg = cx.new_page(); pg.on('pageerror', lambda e: print('ERR', e))
-                      if clock != 'real': pg.clock.install(time=clock)
-                      def route(r):
-                          u = r.request.url
-                          for k, v in LIB.items():
-                              if k in u: return r.fulfill(status=200, content_type='application/javascript', headers={'access-control-allow-origin': '*'}, body=v)
-                          r.continue_() if u.startswith(('file:', 'data:', 'blob:')) else r.abort()
-                      pg.route('**/*', route); pg.goto('file://' + os.path.abspath(a.html)); pg.wait_for_timeout(1200); pg.evaluate(SETUP, ['admin', False, {}]); pg.evaluate(FAKE); pg.evaluate(REC)
-                      if notoast: pg.evaluate("() => { uiToast = () => {}; }")
-                      for i, w in enumerate((0, 0, 3000) if not notoast else (0,)):
-                          try: run(pg, f'{clock} notoast={notoast} round{i+1} wait={w}', w)
-                          except Exception as e: print('EXC', str(e)[:600])
-                      cx.close()
+              br = getattr(p, a.engines).launch(); print(a.engines, br.version)
+              pg = br.new_page(); pg.goto('about:blank')
+              for how in ('click', 'prop'):
+                  for between in (0, 1, 5, 40):
+                      for pad in (10, 300): print('blank', how, 'other draws between', between, 'pad', pad, pg.evaluate(BLANK, [how, between, pad]))
+              pg.close()
+              for clock in (None, '2026-12-31T18:28:00+07:00', '2027-01-01T02:30:00+07:00'):
+                  print('=== live file', clock or 'real'); app(br, a.html, clock, False); app(br, a.html, clock, True)
+                  print('=== fix: clear', clock or 'real'); app(br, FP, clock, True)
+                  print('=== fix: autocomplete off', clock or 'real'); app(br, FA, clock, True)
               br.close()
 
           PYEOF
-          for i in 1 2 3; do timeout 200 python3 tests/test_930_sheet_dialog.py --html Hospital/index.html --engines webkit | grep -E "D3|D930_FAIL|PASSED" | cut -c1-200 || true; done
-          timeout 400 python3 /tmp/diag930.py --html Hospital/index.html --engines webkit 2>&1 | cut -c1-600
+          timeout 400 python3 /tmp/diag930b.py --html Hospital/index.html --engines webkit 2>&1 | cut -c1-700
+          nproc; uptime
+          for i in 1 2 3; do echo "== 931 as it is, round $i"; S=$SECONDS; timeout 300 python3 tests/test_931_leak.py --html Hospital/index.html --engines webkit 2>&1 | grep -E 'L2|errors|FAIL|PASSED'; echo "took $((SECONDS-S)) s"; done
+          sed 's/i < 60 \&\&/i < 400 \&\&/' tests/test_931_leak.py > tests/t931_long.py; diff tests/test_931_leak.py tests/t931_long.py | wc -l
+          for i in 1 2; do echo "== 931 with a longer limit, round $i"; S=$SECONDS; timeout 400 python3 tests/t931_long.py --html Hospital/index.html --engines webkit 2>&1 | grep -E 'L2|errors|FAIL|PASSED'; echo "took $((SECONDS-S)) s"; done
           exit 1   # always red so that the page opens this log
-  rest:
-    name: rest ${{ matrix.n }}
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [0, 1, 2, 3, 4, 5]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: SUPHOT3529/Hospital
-          ref: main
-          path: Hospital
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "22"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.12"
-      - name: Install
-        run: |
-          python -m pip install playwright==1.66.0
-          python -m playwright install --with-deps chromium webkit
-          for f in jszip@3.10.1/dist/jszip.min.js html2canvas@1.4.1/dist/html2canvas.min.js jspdf@4.2.1/dist/jspdf.umd.min.js sweetalert2@11.26.25/dist/sweetalert2.all.min.js xlsx@0.18.5/dist/xlsx.full.min.js; do curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$f" -o "/tmp/${f##*/}"; done
-          sha256sum Hospital/index.html
-      - name: tests
-        run: |
-          i=0; bad=""; for t in test_931_leak.py test_932_subtabs.py test_933_files.py test_934_person.py test_935_error_banner.py test_936_patients.py test_938_two_roles_no3d.py test_939_smooth.py test_940_kpi_figures.py test_941_send_file.py test_942_keep_input.py test_944_doc_sync.py test_946_layout.py test_946_roles.py test_948_get_file.py test_949_rights.py test_950_admin_view.py test_951_words.py test_951_two.py test_952_labels.py test_952_round2.py test_953_doc_rights.py test_956_head_docs.py test_957_my_cases.py test_958_doc_colors.py test_959_overview.py test_960_auto_files.py test_961_overview_swap.py test_961_head_fest.py test_962_fit.py test_963_monthly_dz.py test_963_every_disease.py test_963_small.py test_964_head_night.py test_964_file_bar.py test_965_track.py test_966_fixes.py test_966_trial.py test_967_head_days.py; do
-            if [ $((i % 6)) = ${{ matrix.n }} ]; then
-              if timeout 900 python3 tests/$t --html Hospital/index.html --engines webkit > /tmp/o.log 2>&1; then echo "OK $t"; else echo "BAD $t"; bad="$bad $t"; grep -E "FAIL|Error|expected" -B1 /tmp/o.log | tail -40; fi
-            fi
-            i=$((i+1))
-          done
-          [ -z "$bad" ] || { echo "SUMMARY BAD:$bad"; exit 1; }
-          echo "SUMMARY all passed"
