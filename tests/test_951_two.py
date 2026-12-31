@@ -12,7 +12,7 @@ a = ap.parse_args(); path = os.path.abspath(a.html); fails = []; here = os.path.
 SETUP = re.search(r'SETUP = r"""(.*?)"""', open(os.path.join(here, 'test_915_kpi_link.py'), encoding='utf-8').read(), re.S).group(1)
 swal = open('/tmp/sweetalert2.all.min.js', encoding='utf-8').read()
 HELP = r"""() => { window.W = ms => new Promise(r => setTimeout(r, ms)); kpiYm = { yBE: 2569, m: 12 }; state.orgInfo = Object.assign({}, state.orgInfo, { ward: 'ทดสอบ' }); window.K = '2570-Q1';
-  window.OPEN = async tab => { try { Swal.close(); } catch (e) {} kpiDrClear(); kpiDocTab = tab; kpiP1State.docSub = 'forms'; kpiView = 'docs'; await kpiDocCloudLoad(true); await renderKpi(); await W(30); };
+  window.OPEN = async tab => { try { Swal.close(); } catch (e) {} kpiDrClear(); kpiYm = { yBE: 2569, m: 12 }; /* .966: the KPI menu opens at the month of today; this test always checks December 2569 */ kpiDocTab = tab; kpiP1State.docSub = 'forms'; kpiView = 'docs'; await kpiDocCloudLoad(true); await renderKpi(); await W(30); };
   window.REC = f => { const r = { hcode: '10823', auditBy: 'ผู้ตรวจ ทดสอบ', auditDate: '2026-12-20', rows: KPI_MR_CONTENTS.map(m => ({ na: '', c: Array(m.maxC).fill('1'), note: '' })), findings: Array(9).fill('ไม่พบปัญหา'), savedAt: '2026-12-20T00:00:00.000Z' }; if (f) f(r); return r; };
   window.PUT = (k, d) => { __S[k] = { v: String(++__t), data: JSON.parse(JSON.stringify(d)) }; };          // what is in the database
   window.OTHER = (k, f) => { const d = JSON.parse(JSON.stringify((__S[k] || { data: {} }).data)); f(d); PUT(k, d); };   // somebody else saves
