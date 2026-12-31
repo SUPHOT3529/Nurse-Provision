@@ -63,7 +63,7 @@ with sync_playwright() as p:
                 ev("TAB(0)")
             ev("() => document.getElementById('wide9').remove()"); size(1500, 850); ev("SHOW")
             ev("async () => { kpiRows = []; await SHOW(); }"); C(E + 'S5 no data', ev("() => [/\\S/.test(q('.gx-fail .kg-fl').textContent), q('.gx-fail').classList.contains('none'), /ยังไม่มีข้อมูล/.test(q('.gx-tb-t').textContent), PLACE()]"), [True, True, True, NEW]); ev("async () => { kpiRows = ROWS; await SHOW(); }")
-            for w, h, x in ((820, 1180, OLD), (390, 844, OLD), (1440, 900, NEW)): size(w, h); C(f'{E}S6 window changed to {w}', ev("PLACE()"), x); C(f'{E}S6 {w} not wider than the screen', ev("document.documentElement.scrollWidth <= innerWidth + 1"), True)
+            for w, h, x in ((820, 1180, OLD), (390, 844, OLD), (1440, 900, NEW)): size(w, h); ev("async x => { for (let i = 0; i < 40 && PLACE() !== x; i++) await W(150); }", x); C(f'{E}S6 window changed to {w}', ev("PLACE()"), x); C(f'{E}S6 {w} not wider than the screen', ev("document.documentElement.scrollWidth <= innerWidth + 1"), True)
         ev("w => AS(w)", 'head')
         for w, h in ((1366, 768), (768, 1024), (390, 844)):
             size(w, h); ev("async () => { kpiView = 'reg'; await renderKpi(); await W(200); kpiForm(''); }") if ev("typeof kpiForm === 'function'") else ev("async () => { kpiView = 'reg'; await renderKpi(); await W(200); document.querySelector('#kpiWrap [data-k=add]').click(); }")
